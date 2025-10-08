@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Resources\v1\Users;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class BookingResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return array|\Illuminate\Contracts\Support\Arrayable|\JsonSerializable
+     */
+    public function toArray($request)
+    {
+        return [
+            'id' => $this->id,
+            'client_id' => $this->client_id,
+            'provider_id' => $this->provider_id,
+            'service_id' => $this->service_id,
+            'status' => $this->status,
+            'scheduled_date' => $this->scheduled_date,
+            'start_time' => $this->start_time,
+            'end_time' => $this->end_time,
+            'payment_status' => $this->payment_status,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+            
+            // Relationships
+            'client' => new UserResource($this->whenLoaded('client')),
+            'provider' => new ProviderResource($this->whenLoaded('provider')),
+            'service' => new ServiceResource($this->whenLoaded('service')),
+            'staff' => StaffResource::collection($this->whenLoaded('staff')),
+            'payment' => new PaymentResource($this->whenLoaded('payment')),
+            'reviews' => ReviewResource::collection($this->whenLoaded('reviews')),
+        ];
+    }
+}

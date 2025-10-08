@@ -1,0 +1,129 @@
+---
+alwaysApply: true
+---
+{
+  "project": {
+    "name": "MarketKonet",
+    "description": "A Laravel-based backend API for managing bookings, users, client, payments, and service providers. Designed to support web and mobile clients."
+  },
+
+  "rules": [
+    {
+      "category": "Framework & Structure",
+      "content": [
+        "Use Laravel 10+ as the core backend framework.",
+        "Follow RESTful API principles for all routes and controllers.",
+        "Organize features by domain: app/Models, app/Http/Controllers/Api/v1, app/Http/Requests/v1, app/Services/v1, app/Filters/v1, app/Traits/v1, app/Enums.",
+        "Prefix all API routes with /api/v1/.",
+        "Ensure consistent versioning across all routes and controllers.",
+        "Use PSR-4 autoloading and namespace conventions."
+      ]
+    },
+    {
+      "category": "Core Entities",
+      "content": [
+        "Main models: User, Provider, Staff, client, service, Booking, BookingDetail, Payment, Role, Permission.",
+        "A client can make many Bookings.",
+        "A Provider owns many service and Staff members.",
+        "A service belongs to a category.",
+        "Each Booking belongs to a client.",
+        "Each Payment belongs to a Booking."
+      ]
+    },
+    {
+      "category": "Authentication & Authorization",
+      "content": [
+        "Use Laravel Sanctum for API authentication (token-based).",
+        "Use Spatie Permission for role and permission management.",
+        "Roles include: super_admin, admin, provider, staff.",
+        "Protect sensitive endpoints using middleware (auth:sanctum).",
+        "Ensure role-based access control for CRUD operations (e.g., only admin or provider can manage client)."
+      ]
+    },
+    {
+      "category": "Validation & Requests",
+      "content": [
+        "Use dedicated FormRequest classes for validation (e.g., StoreBookingRequest, UpdateRoomRequest).",
+        "Never validate inside controllers directly.",
+        "Apply unique constraints and exists rules for relational data.",
+        "Return validation errors as JSON responses with meaningful messages."
+      ]
+    },
+    {
+      "category": "Controllers & Business Logic",
+      "content": [
+        "Use resource controllers for CRUD operations (e.g., BookingController, RoomController, PaymentController).",
+        "Handle request logic in Request classes"
+        "Handle Resource logic in Resource classes"
+        "Handle business logic inside Service classes — not controllers.",
+        "Keep controllers lean, focusing on input/output and delegation.",
+        "Use route model binding wherever possible.",
+        "Return standardized JSON responses with keys: success, message, and data."
+      ]
+    },
+    {
+      "category": "Database & Models",
+      "content": [
+        "Use snake_case for table and column names.",
+        "Use singular Model names and plural table names.",
+        "Always define relationships explicitly (hasMany, belongsTo, etc.).",
+        "Use migrations for schema management; seeders for test data.",
+        "Add indexes for foreign keys and frequently queried fields.",
+        "Use factories for testing and database seeding."
+      ]
+    },
+    {
+      "category": "Booking Logic",
+      "content": [
+        "When creating a Booking, verify service availability before confirmation.",
+        "Prevent overlapping bookings for the same service.",
+        "Store booking status: pending, confirmed,cancelled,rescheduled",
+        "Trigger events or notifications when bookings are confirmed or cancelled."
+      ]
+    },
+    {
+      "category": "Payments",
+      "content": [
+        "Handle payments through a Payment model related to Booking.",
+        "Store payment method, amount, status, and transaction reference.",
+        "Support multiple payment gateways (e.g., Stripe, Paystack) through a PaymentService interface.",
+        "Ensure transactions are atomic — rollback on failure."
+      ]
+    },
+    {
+      "category": "Error Handling & Responses",
+      "content": [
+        "All responses should be JSON formatted.",
+        "Use try/catch blocks or exception handlers for predictable errors.",
+        "Register custom exception handling in app/Exceptions/Handler.php.",
+        "Include status codes (200, 201, 400, 401, 403, 404, 422, 500) appropriately.",
+        "Return consistent structure: { success, message, data }."
+      ]
+    },
+    {
+      "category": "Code Style & Conventions",
+      "content": [
+        "Use PSR-12 coding standards.",
+        "Follow Laravel naming conventions.",
+        "use snake_case for nameing",
+        "Use dependency injection over facades where practical.",
+        "Group related helper functions in app/Helpers.",
+        "Write unit tests for services and feature tests for endpoints.",
+        "Use php artisan make:* commands to maintain consistency.",
+        "Document complex logic with concise comments and PHPDoc blocks."
+      ]
+    },
+    {
+      "category": "Behavior for AI",
+      "content": [
+        "Do not modify existing logic unless explicitly asked to improve or fix bugs.",
+        "When generating controllers or models, include full class definitions with namespaces and imports.",
+        "When generating validation or service logic, include realistic business rules (e.g., availability checks, pricing calculations).",
+        "Always provide the corrected or complete file, not snippets.",
+        "Explain logic briefly before showing code.",
+        "Ensure all generated code aligns with Laravel best practices and this project’s conventions."
+      ]
+    }
+  ]
+}
+
