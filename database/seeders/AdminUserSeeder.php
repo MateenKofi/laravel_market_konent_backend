@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use App\Models\User;
+use App\Models\Client;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
@@ -192,6 +193,19 @@ class AdminUserSeeder extends Seeder
                 'address' => $clientData['address'],
                 'emergency_contact' => '+123456789' . ($index + 10)
             ]);
+
+            // Create client record
+            Client::firstOrCreate(
+                ['user_id' => $client->id],
+                [
+                    'user_id' => $client->id,
+                    'status' => 'active',
+                    'total_bookings' => rand(0, 10),
+                    'total_spent' => rand(100, 2000),
+                    'average_rating' => rand(35, 50) / 10, // 3.5 to 5.0 rating
+                    'last_booking_at' => now()->subDays(rand(1, 30)),
+                ]
+            );
         }
 
         // Create staff members for each provider

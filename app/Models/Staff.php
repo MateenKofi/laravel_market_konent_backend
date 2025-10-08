@@ -18,6 +18,7 @@ class Staff extends Model
 
     protected $fillable = [
         'provider_id',
+        'user_id',
         'role',
         'status',
     ];
@@ -29,6 +30,11 @@ class Staff extends Model
     public function provider(): BelongsTo
     {
         return $this->belongsTo(Provider::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function bookings()

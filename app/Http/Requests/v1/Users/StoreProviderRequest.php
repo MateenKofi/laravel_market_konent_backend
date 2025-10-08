@@ -11,7 +11,8 @@ class StoreProviderRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return auth()->user()->can('create-provider');
+        // Allow public registration for providers
+        return true;
     }
 
     /**

@@ -13,6 +13,12 @@ class UpdateUserRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->route('user');
+        
+        // If no user route parameter, allow if authenticated
+        if (!$user) {
+            return auth()->check();
+        }
+        
         return auth()->user()->can('update-user') || 
                (auth()->user()->id === $user->id && auth()->user()->can('update-own-profile'));
     }
@@ -25,11 +31,12 @@ class UpdateUserRequest extends FormRequest
     public function rules(): array
     {
         $user = $this->route('user');
+        $userId = $user ? $user->id : auth()->id();
         
         return [
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'name' => ['sometimes', 'string', 'max:255'],
-            'email' => ['sometimes', 'email', 'unique:users,email,' . $user->id],
+            'email' => ['sometimes', 'email', 'unique:users,email,' . $userId],
             'phone' => ['nullable', 'string', 'max:20'],
             'role' => ['sometimes', 'in:admin,provider,staff,client'],
             'status' => ['sometimes', 'in:active,inactive'],

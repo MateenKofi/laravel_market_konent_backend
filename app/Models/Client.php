@@ -13,24 +13,19 @@ class Client extends Model
 
     protected $fillable = [
         'user_id',
-        'address',
-        'city',
-        'state',
-        'postal_code',
-        'country',
-        'preferences',
-        'date_of_birth',
-        'gender',
+        'preferred_contact_method',
         'notes',
-        'lifetime_value',
+        'status',
         'last_booking_at',
+        'total_bookings',
+        'total_spent',
+        'average_rating',
     ];
 
     protected $casts = [
-        'preferences' => 'array',
-        'date_of_birth' => 'date',
         'last_booking_at' => 'datetime',
-        'lifetime_value' => 'decimal:2',
+        'total_spent' => 'decimal:2',
+        'average_rating' => 'decimal:2',
     ];
 
     public function user(): BelongsTo

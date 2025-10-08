@@ -6,6 +6,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use App\Http\Resources\v1\RoleResource;
 use App\Http\Resources\v1\Users\ProviderResource;
 use App\Http\Resources\v1\Users\StaffResource;
+use App\Http\Resources\v1\Users\ClientResource;
 use App\Http\Resources\v1\Users\ProfileResource;
 use App\Http\Resources\v1\Users\BookingResource;
 use App\Http\Resources\v1\Users\ReviewResource;
@@ -31,6 +32,7 @@ class UserResource extends JsonResource
             'roles'    => RoleResource::collection($this->whenLoaded('roles')),
             'provider' => new ProviderResource($this->whenLoaded('provider')),
             'staff'    => new StaffResource($this->whenLoaded('staff')),
+            'client'   => new ClientResource($this->whenLoaded('client')),
             'profile'  => new ProfileResource($this->whenLoaded('profile')),
             
             // Role-specific relationships

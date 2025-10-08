@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\v1\Users\ClientResource;
 use App\Http\Resources\v1\BookingResource;
 use App\Models\User;
+use App\Models\Client;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
@@ -18,7 +19,7 @@ class ClientController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = User::where('role', 'client')->with(['profile', 'bookings', 'reviews', 'payments']);
+        $query = Client::with(['user', 'user.profile']);
 
         // Apply filters
         if ($request->filled('status')) {
@@ -27,7 +28,7 @@ class ClientController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function ($q) use ($search) {
+            $query->whereHas('user', function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%")
                   ->orWhere('phone', 'like', "%{$search}%");
@@ -51,17 +52,9 @@ class ClientController extends Controller
     /**
      * Display the specified client.
      */
-    public function show(User $client): JsonResponse
+    public function show(Client $client): JsonResponse
     {
-        // Ensure the user is a client
-        if ($client->role !== 'client') {
-            return response()->json([
-                'success' => false,
-                'message' => 'This user is not a client'
-            ], 404);
-        }
-
-        $client->load(['profile', 'bookings.service', 'reviews', 'payments']);
+        $client->load(['user', 'user.profile', 'user.bookings.service', 'user.reviews', 'user.payments']);
 
         return response()->json([
             'success' => true,
@@ -72,23 +65,17 @@ class ClientController extends Controller
     /**
      * Client dashboard data.
      */
-    public function dashboard(User $client): JsonResponse
+    public function dashboard(Client $client): JsonResponse
     {
-        // Ensure the user is a client
-        if ($client->role !== 'client') {
-            return response()->json([
-                'success' => false,
-                'message' => 'This user is not a client'
-            ], 404);
-        }
-
         $stats = [
-            'total_bookings' => $client->bookings()->count(),
-            'upcoming_bookings' => $client->bookings()->where('scheduled_date', '>', now())->count(),
-            'completed_bookings' => $client->bookings()->where('status', 'completed')->count(),
-            'cancelled_bookings' => $client->bookings()->where('status', 'cancelled')->count(),
-            'total_reviews' => $client->reviews()->count(),
-            'total_spent' => $client->payments()->where('status', 'completed')->sum('amount'),
+            'total_bookings' => $client->total_bookings,
+            'upcoming_bookings' => $client->user->bookings()->where('scheduled_date', '>', now())->count(),
+            'completed_bookings' => $client->user->bookings()->where('status', 'completed')->count(),
+            'cancelled_bookings' => $client->user->bookings()->where('status', 'cancelled')->count(),
+            'total_reviews' => $client->user->reviews()->count(),
+            'total_spent' => $client->total_spent,
+            'average_rating' => $client->average_rating,
+            'last_booking_at' => $client->last_booking_at,
         ];
 
         return response()->json([
@@ -102,8 +89,17 @@ class ClientController extends Controller
      */
     public function showProfile(): JsonResponse
     {
-        $client = auth()->user();
-        $client->load(['profile']);
+        $user = auth()->user();
+        $client = $user->client;
+        
+        if (!$client) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Client profile not found'
+            ], 404);
+        }
+        
+        $client->load(['user', 'user.profile']);
 
         return response()->json([
             'success' => true,
@@ -116,28 +112,42 @@ class ClientController extends Controller
      */
     public function updateProfile(UpdateUserRequest $request): JsonResponse
     {
-        $client = auth()->user();
+        $user = auth()->user();
+        $client = $user->client;
+        
+        if (!$client) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Client profile not found'
+            ], 404);
+        }
         
         $userData = $request->only(['name', 'email', 'phone']);
         if ($request->filled('password')) {
             $userData['password'] = Hash::make($request->password);
         }
 
-        $client->update($userData);
+        $user->update($userData);
+
+        // Update client-specific data
+        $clientData = $request->only(['preferred_contact_method', 'notes']);
+        if (!empty($clientData)) {
+            $client->update($clientData);
+        }
 
         // Update profile
         if ($request->filled('address') || $request->filled('emergency_contact')) {
             $profileData = $request->only(['address', 'emergency_contact']);
             
-            if ($client->profile) {
-                $client->profile->update($profileData);
+            if ($user->profile) {
+                $user->profile->update($profileData);
             } else {
-                $profileData['user_id'] = $client->id;
-                $client->profile()->create($profileData);
+                $profileData['user_id'] = $user->id;
+                $user->profile()->create($profileData);
             }
         }
 
-        $client->load(['profile']);
+        $client->load(['user', 'user.profile']);
 
         return response()->json([
             'success' => true,
@@ -151,24 +161,25 @@ class ClientController extends Controller
      */
     public function getBookings(Request $request): JsonResponse
     {
-        $client = auth()->user();
+        $user = auth()->user();
+        $client = $user->client;
+        
+        if (!$client) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Client profile not found'
+            ], 404);
+        }
+        
         return $this->getBookingHistory($request, $client);
     }
 
     /**
      * Get client's booking history.
      */
-    public function getBookingHistory(Request $request, User $client): JsonResponse
+    public function getBookingHistory(Request $request, Client $client): JsonResponse
     {
-        // Ensure the user is a client
-        if ($client->role !== 'client') {
-            return response()->json([
-                'success' => false,
-                'message' => 'This user is not a client'
-            ], 404);
-        }
-
-        $query = $client->bookings()->with(['service.provider.user', 'payment', 'reviews']);
+        $query = $client->user->bookings()->with(['service.provider.user', 'payment', 'reviews']);
 
         // Filter by status
         if ($request->filled('status')) {
@@ -222,6 +233,15 @@ class ClientController extends Controller
         // Assign client role
         $user->assignRole('client');
 
+        // Create client profile
+        $clientData = [
+            'user_id' => $user->id,
+            'status' => 'active',
+            'total_bookings' => 0,
+            'total_spent' => 0.00,
+        ];
+        $client = Client::create($clientData);
+
         // Create profile if data provided
         if ($request->filled('address') || $request->filled('emergency_contact')) {
             $profileData = array_merge(
@@ -231,12 +251,12 @@ class ClientController extends Controller
             $user->profile()->create($profileData);
         }
 
-        $user->load(['profile']);
+        $client->load(['user', 'user.profile']);
 
         return response()->json([
             'success' => true,
             'message' => 'Client registered successfully',
-            'data' => new ClientResource($user)
+            'data' => new ClientResource($client)
         ], 201);
     }
 }

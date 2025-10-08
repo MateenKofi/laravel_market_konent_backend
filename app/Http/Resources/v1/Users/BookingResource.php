@@ -3,6 +3,12 @@
 namespace App\Http\Resources\v1\Users;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use App\Http\Resources\v1\UserResource;
+use App\Http\Resources\v1\Users\ProviderResource;
+use App\Http\Resources\v1\Users\ServiceResource;
+use App\Http\Resources\v1\Users\StaffResource;
+use App\Http\Resources\v1\Users\PaymentResource;
+use App\Http\Resources\v1\Users\ReviewResource;
 
 class BookingResource extends JsonResource
 {

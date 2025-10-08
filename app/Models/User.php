@@ -79,6 +79,14 @@ class User extends Authenticatable
     }
 
     /**
+     * User's client profile (if applicable)
+     */
+    public function client()
+    {
+        return $this->hasOne(Client::class);
+    }
+
+    /**
      * User's bookings as a client
      */
     public function bookings()

@@ -3,6 +3,9 @@
 namespace App\Http\Resources\v1\Users;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use App\Http\Resources\v1\UserResource;
+use App\Http\Resources\v1\Users\ProviderResource;
+use App\Http\Resources\v1\Users\BookingResource;
 
 class StaffResource extends JsonResource
 {
