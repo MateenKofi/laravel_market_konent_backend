@@ -34,9 +34,6 @@ class UserResource extends JsonResource
             'bookings' => BookingResource::collection($this->whenLoaded('bookings')),
             'reviews' => ReviewResource::collection($this->whenLoaded('reviews')),
             'payments' => PaymentResource::collection($this->whenLoaded('payments')),
-            
-            // Permissions
-            'permissions' => $this->getPermissionNames(),
         ];
     }
 }

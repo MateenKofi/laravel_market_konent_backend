@@ -19,9 +19,13 @@ class RolePermissionSeeder extends Seeder
             'edit',
             'delete',
             'view',
-            'manage-users',
-            'manage-providers',
-            'manage-clients',
+            'manage_clients',
+            'manage_bookings',
+            'manage_payments',
+            'manage_services',
+            'manage_reviews',
+            'view_analytics',
+            'verify_providers'
         ];
 
         foreach ($permissions as $permission) {
