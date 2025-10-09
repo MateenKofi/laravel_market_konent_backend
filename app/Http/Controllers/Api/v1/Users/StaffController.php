@@ -67,49 +67,49 @@ class StaffController extends Controller
      */
     public function store(StoreStaffRequest $request): JsonResponse
     {
-        // Create user account
-        $userData = $request->only(['name', 'email', 'phone']);
-        $userData['password'] = Hash::make($request->password);
-        $userData['role'] = 'staff';
-        $userData['status'] = 'active';
+        // Extract validated data only
+    $validated = $request->validated();
 
-        // If user_id is provided, update existing user instead of creating new one
-        if ($request->filled('user_id')) {
-            $user = User::findOrFail($request->user_id);
-            $user->update($userData);
-        } else {
-            $user = User::create($userData);
-        }
+    // Prepare user data
+    $userData = [
+        'name' => $validated['name'],
+        'email' => $validated['email'],
+        'phone' => $validated['phone'] ?? null,
+        'password' => Hash::make($validated['password']),
+        'role' => 'staff',
+        'status' => 'active',
+    ];
 
-        // Assign staff role
-        $user->assignRole('staff');
+    $user = User::create($userData);
 
-        // Create staff profile
-        $staffData = [
-            'provider_id' => $request->provider_id,
+    // Assign staff role
+    $user->syncRoles(['staff']);
+
+    // Create staff profile
+    $staffData = [
+        'provider_id' => $validated['provider_id'],
+        'user_id' => $user->id,
+        'role' => $validated['staff_role'],
+        'status' => $validated['status'] ?? 'active',
+    ];
+    $staff = $user->staff()->create($staffData);
+
+    // Optional profile
+    if (!empty($validated['address']) || !empty($validated['emergency_contact'])) {
+        $user->profile()->create([
+            'address' => $validated['address'] ?? null,
+            'emergency_contact' => $validated['emergency_contact'] ?? null,
             'user_id' => $user->id,
-            'role' => $request->staff_role,
-            'status' => $request->status ?? 'active'
-        ];
+        ]);
+    }
 
-        $staff = $user->staff()->create($staffData);
+    $staff->load(['user', 'user.profile', 'provider']);
 
-        // Create profile if data provided
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = array_merge(
-                $request->only(['address', 'emergency_contact']),
-                ['user_id' => $user->id]
-            );
-            $user->profile()->create($profileData);
-        }
-
-        $staff->load(['user', 'user.profile', 'provider']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Staff member created successfully',
-            'data' => new StaffResource($staff)
-        ], 201);
+    return response()->json([
+        'success' => true,
+        'message' => 'Staff member registered successfully',
+        'data' => new StaffResource($staff)
+    ], 201);
     }
 
     /**
@@ -329,7 +329,7 @@ class StaffController extends Controller
      */
    public function register(StoreStaffRequest $request): JsonResponse
 {
-    return $this->store($request);
+    
 }
 
 }
