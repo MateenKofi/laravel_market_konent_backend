@@ -11,7 +11,7 @@ class StoreStaffRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return auth()->check() && auth()->user()->can('create-staff');
+        return true; // Adjust authorization logic as needed
     }
 
     /**

@@ -43,11 +43,11 @@ class ProviderController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('business_name', 'like', "%{$search}%")
-                  ->orWhere('business_type', 'like', "%{$search}%")
-                  ->orWhereHas('user', function ($subQuery) use ($search) {
-                      $subQuery->where('name', 'like', "%{$search}%")
-                               ->orWhere('email', 'like', "%{$search}%");
-                  });
+                    ->orWhere('business_type', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($subQuery) use ($search) {
+                        $subQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -88,8 +88,13 @@ class ProviderController extends Controller
 
         // Create provider profile
         $providerData = $request->only([
-            'business_name', 'business_type', 'registration_number',
-            'address', 'website', 'description', 'tax_number'
+            'business_name',
+            'business_type',
+            'registration_number',
+            'address',
+            'website',
+            'description',
+            'tax_number'
         ]);
         $providerData['user_id'] = $user->id;
         $providerData['verification_status'] = 'pending';
@@ -154,21 +159,27 @@ class ProviderController extends Controller
 
         // Update provider data if provided
         $providerData = $request->only([
-            'business_name', 'business_type', 'registration_number',
-            'address', 'website', 'description', 'tax_number', 'verification_status'
+            'business_name',
+            'business_type',
+            'registration_number',
+            'address',
+            'website',
+            'description',
+            'tax_number',
+            'verification_status'
         ]);
-        
+
         // Handle logo upload
         if ($request->hasFile('logo')) {
             // Delete old logo if exists
             if ($provider->logo && Storage::disk('public')->exists($provider->logo)) {
                 Storage::disk('public')->delete($provider->logo);
             }
-            
+
             $logoPath = $request->file('logo')->store('providers/logos', 'public');
             $providerData['logo'] = $logoPath;
         }
-        
+
         if (!empty($providerData)) {
             $provider->update($providerData);
         }
@@ -176,7 +187,7 @@ class ProviderController extends Controller
         // Update profile
         if ($request->filled('address') || $request->filled('emergency_contact')) {
             $profileData = $request->only(['address', 'emergency_contact']);
-            
+
             if ($user->profile) {
                 $user->profile->update($profileData);
             } else {
@@ -233,7 +244,7 @@ class ProviderController extends Controller
     public function showProfile(): JsonResponse
     {
         $provider = auth()->user()->provider;
-        
+
         if (!$provider) {
             return response()->json([
                 'success' => false,
@@ -285,7 +296,7 @@ class ProviderController extends Controller
         } else {
             $provider = auth()->user()->provider;
         }
-        
+
         if (!$provider) {
             return response()->json([
                 'success' => false,
@@ -314,7 +325,7 @@ class ProviderController extends Controller
     {
         $user = auth()->user();
         $provider = $user->provider;
-        
+
         if (!$provider) {
             return response()->json([
                 'success' => false,
@@ -327,28 +338,32 @@ class ProviderController extends Controller
         if ($request->filled('password')) {
             $userData['password'] = Hash::make($request->password);
         }
-        
+
         if (!empty($userData)) {
             $user->update($userData);
         }
 
         // Update provider business information
         $providerData = $request->only([
-            'business_name', 'business_type', 'registration_number',
-            'website', 'description', 'tax_number'
+            'business_name',
+            'business_type',
+            'registration_number',
+            'website',
+            'description',
+            'tax_number'
         ]);
-        
+
         // Handle logo upload
         if ($request->hasFile('logo')) {
             // Delete old logo if exists
             if ($provider->logo && Storage::disk('public')->exists($provider->logo)) {
                 Storage::disk('public')->delete($provider->logo);
             }
-            
+
             $logoPath = $request->file('logo')->store('providers/logos', 'public');
             $providerData['logo'] = $logoPath;
         }
-        
+
         if (!empty($providerData)) {
             $provider->update($providerData);
         }
@@ -356,7 +371,7 @@ class ProviderController extends Controller
         // Update or create profile
         if ($request->filled('address') || $request->filled('emergency_contact')) {
             $profileData = $request->only(['address', 'emergency_contact']);
-            
+
             if ($user->profile) {
                 $user->profile->update($profileData);
             } else {
@@ -381,7 +396,7 @@ class ProviderController extends Controller
     public function getBankAccounts(): JsonResponse
     {
         $provider = auth()->user()->provider;
-        
+
         if (!$provider) {
             return response()->json([
                 'success' => false,
@@ -403,7 +418,7 @@ class ProviderController extends Controller
     public function updateBankAccount(Request $request, $bankAccountId): JsonResponse
     {
         $provider = auth()->user()->provider;
-        
+
         if (!$provider) {
             return response()->json([
                 'success' => false,
@@ -412,7 +427,7 @@ class ProviderController extends Controller
         }
 
         $bankAccount = $provider->bankAccounts()->find($bankAccountId);
-        
+
         if (!$bankAccount) {
             return response()->json([
                 'success' => false,
@@ -428,7 +443,10 @@ class ProviderController extends Controller
         ]);
 
         $bankAccount->update($request->only([
-            'account_name', 'account_number', 'routing_number', 'bank_name'
+            'account_name',
+            'account_number',
+            'routing_number',
+            'bank_name'
         ]));
 
         return response()->json([
@@ -444,7 +462,7 @@ class ProviderController extends Controller
     public function deleteBankAccount($bankAccountId): JsonResponse
     {
         $provider = auth()->user()->provider;
-        
+
         if (!$provider) {
             return response()->json([
                 'success' => false,
@@ -453,7 +471,7 @@ class ProviderController extends Controller
         }
 
         $bankAccount = $provider->bankAccounts()->find($bankAccountId);
-        
+
         if (!$bankAccount) {
             return response()->json([
                 'success' => false,

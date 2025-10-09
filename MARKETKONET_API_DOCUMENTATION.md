@@ -169,7 +169,9 @@ Content-Type: application/json
     "business_name": "My Business",
     "business_type": "Service Provider",
     "tax_number": "TAX123456",
-    "logo": "base64_encoded_image_or_file_upload"
+    "logo": "base64_encoded_image_or_file_upload",
+    "address":"address",
+    "description":"description"
 }
 ```
 
