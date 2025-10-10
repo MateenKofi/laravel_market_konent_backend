@@ -12,7 +12,7 @@ use App\Http\Controllers\Api\v1\Users\StaffController;
 |
 */
 
-Route::prefix('staff')->middleware(['role:staff|admin|super_admin'])->group(function () {
+Route::prefix('staff')->middleware(['role:staff|admin|super_admin|provider'])->group(function () {
     
     // Staff Profile Management
     Route::get('/', [StaffController::class, 'showProfile']);

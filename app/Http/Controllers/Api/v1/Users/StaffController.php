@@ -6,13 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\StoreStaffRequest;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
 use App\Http\Resources\v1\Users\StaffResource;
-use App\Http\Resources\v1\Users\UserResource;
 use App\Http\Resources\v1\BookingResource;
 use App\Models\Staff;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
+use App\Http\Requests\v1\Users\UpdateStaffRequest;
 
 class StaffController extends Controller
 {
@@ -65,36 +65,33 @@ class StaffController extends Controller
     /**
      * Store a newly created staff member.
      */
-    public function store(StoreStaffRequest $request): JsonResponse
-    {
-        // Extract validated data only
+  public function store(StoreStaffRequest $request): JsonResponse
+{
+    // ✅ Validate request data
     $validated = $request->validated();
 
-    // Prepare user data
-    $userData = [
+    // ✅ Create user
+    $user = User::create([
         'name' => $validated['name'],
         'email' => $validated['email'],
         'phone' => $validated['phone'] ?? null,
         'password' => Hash::make($validated['password']),
         'role' => 'staff',
         'status' => 'active',
-    ];
+    ]);
 
-    $user = User::create($userData);
-
-    // Assign staff role
+    // ✅ Assign role
     $user->syncRoles(['staff']);
 
-    // Create staff profile
-    $staffData = [
+    // ✅ Create staff record
+    $staff = $user->staff()->create([
         'provider_id' => $validated['provider_id'],
         'user_id' => $user->id,
         'role' => $validated['staff_role'],
         'status' => $validated['status'] ?? 'active',
-    ];
-    $staff = $user->staff()->create($staffData);
+    ]);
 
-    // Optional profile
+    // ✅ Optional: create user profile
     if (!empty($validated['address']) || !empty($validated['emergency_contact'])) {
         $user->profile()->create([
             'address' => $validated['address'] ?? null,
@@ -103,14 +100,21 @@ class StaffController extends Controller
         ]);
     }
 
-    $staff->load(['user', 'user.profile', 'provider']);
+    // ✅ Optional: add availability
+    if (!empty($validated['availability'])) {
+        $staff->availability()->createMany($validated['availability']);
+    }
+
+    // ✅ Eager load relationships for response
+    $staff->load(['user', 'user.profile', 'provider', 'availability']);
 
     return response()->json([
         'success' => true,
         'message' => 'Staff member registered successfully',
-        'data' => new StaffResource($staff)
+        'data' => new StaffResource($staff),
     ], 201);
-    }
+}
+
 
     /**
      * Display the specified staff member.
@@ -128,48 +132,70 @@ class StaffController extends Controller
     /**
      * Update the specified staff member.
      */
-    public function update(UpdateUserRequest $request, Staff $staff): JsonResponse
+    public function update(UpdateStaffRequest $request, Staff $staff): JsonResponse
     {
-        // If user_id is provided, use that user instead of staff's user
-        if ($request->filled('user_id')) {
-            $user = User::findOrFail($request->user_id);
-        } else {
-            $user = $staff->user;
+        // Ensure user relationship is loaded
+        $staff->load('user');
+
+        // Resolve user linked to staff
+        $user = $staff->user;
+
+        // Check if staff has associated user
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Staff member does not have an associated user account. Please contact support.'
+            ], 400);
         }
 
+        // Update user details
         $userData = $request->only(['name', 'email', 'phone']);
-        if ($request->filled('password')) {
-            $userData['password'] = Hash::make($request->password);
-        }
 
         $user->update($userData);
 
-        // Update staff data if provided
-        $staffData = $request->only(['role', 'status']);
-        if (!empty($staffData)) {
-            $staff->update($staffData);
+        // Update staff status only (not role)
+        if ($request->filled('status')) {
+            $staff->update(['status' => $request->status]);
         }
 
-        // Update profile
+        // Update or create profile
         if ($request->filled('address') || $request->filled('emergency_contact')) {
             $profileData = $request->only(['address', 'emergency_contact']);
-            
+
             if ($user->profile) {
                 $user->profile->update($profileData);
             } else {
-                $profileData['user_id'] = $user->id;
-                $user->profile()->create($profileData);
+                $user->profile()->create(array_merge($profileData, ['user_id' => $user->id]));
             }
         }
 
-        $staff->load(['user', 'user.profile', 'provider']);
+        // Handle availability update
+        if ($request->filled('availability')) {
+            $availabilityData = $request->availability;
+
+            // Clear old availability
+            $staff->availability()->delete();
+
+            // Create new availability records
+            foreach ($availabilityData as $availability) {
+                $staff->availability()->create([
+                    'day_of_week' => $availability['day_of_week'],
+                    'start_time' => $availability['start_time'],
+                    'end_time'   => $availability['end_time'],
+                ]);
+            }
+        }
+
+        // Reload relationships
+        $staff->load(['user', 'user.profile', 'provider', 'availability']);
 
         return response()->json([
             'success' => true,
             'message' => 'Staff member updated successfully',
-            'data' => new StaffResource($staff)
+            'data' => new StaffResource($staff),
         ]);
     }
+
 
     /**
      * Update staff status (activate/deactivate).
@@ -314,9 +340,15 @@ class StaffController extends Controller
      */
     public function destroy(Staff $staff): JsonResponse
     {
-        // Soft delete by deactivating
-        $staff->update(['status' => 'terminated']);
-        $staff->user->deactivate();
+        // Check if staff has associated user before deactivating
+        if ($staff->user) {
+            // Soft delete by deactivating
+            $staff->update(['status' => 'terminated']);
+            $staff->user->deactivate();
+        } else {
+            // If no user, just terminate the staff record
+            $staff->update(['status' => 'terminated']);
+        }
 
         return response()->json([
             'success' => true,
@@ -329,7 +361,7 @@ class StaffController extends Controller
      */
    public function register(StoreStaffRequest $request): JsonResponse
 {
-    
+    return $this->store($request);
 }
 
 }

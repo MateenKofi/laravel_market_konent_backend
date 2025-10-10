@@ -17,7 +17,7 @@ Route::prefix('provider')->middleware(['role:provider|admin|super_admin'])->grou
     
     // Provider Profile Management
     Route::get('/', [ProviderController::class, 'showProfile']);
-    Route::get('/{provider_id}', [ProviderController::class, 'show']);
+    Route::get('/{provider}', [ProviderController::class, 'show']);
     Route::put('/', [ProviderController::class, 'updateProfile']);
     Route::patch('/', [ProviderController::class, 'updateProfile']);
     Route::get('/dashboard', [ProviderController::class, 'dashboard']);
@@ -31,9 +31,9 @@ Route::prefix('provider')->middleware(['role:provider|admin|super_admin'])->grou
     // Staff Management
     Route::get('/staff', [StaffController::class, 'indexForProvider']);
     Route::post('/staff', [StaffController::class, 'store']);
-    Route::get('/staff/{staff_id}', [StaffController::class, 'show']);
-    Route::put('/staff/{staff_id}', [StaffController::class, 'update']);
-    Route::patch('/staff/{staff_id}', [StaffController::class, 'update']);
-    Route::patch('/staff/{staff_id}/status', [StaffController::class, 'updateStatus']);
+    Route::get('/staff/{staff}', [StaffController::class, 'show']);
+    Route::put('/staff/{staff}', [StaffController::class, 'update']);
+    Route::patch('/staff/{staff}', [StaffController::class, 'update']);
+    Route::patch('/staff/{staff}/status', [StaffController::class, 'updateStatus']);
     
 });

@@ -13,7 +13,7 @@ return new class extends Migration
      */
     public function up()
     {
-        Schema::create('staff_availability', function (Blueprint $table) {
+        Schema::create('staff_availabilities', function (Blueprint $table) {
             $table->id();
             $table->foreignId('staff_id')->constrained()->onDelete('cascade');
             $table->string('day_of_week');

@@ -13,7 +13,7 @@ class UpdateProviderProfileRequest extends FormRequest
     public function authorize(): bool
     {
         // Only allow if user is a provider and owns this provider account
-        return auth()->user()->role === 'provider' && 
+        return auth()->user()->role === 'provider|admin|super_admin' && 
                auth()->user()->provider !== null;
     }
 

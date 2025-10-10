@@ -27,15 +27,22 @@ class StoreStaffRequest extends FormRequest
             'email' => ['required', 'email', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:20'],
             'password' => ['required', 'confirmed'],
-            
+    
             // Staff-specific data
             'provider_id' => ['required', 'exists:providers,id'],
             'staff_role' => ['required', 'string', 'max:100'],
             'status' => ['sometimes', 'in:active,inactive,on_leave'],
-            
+    
             // Profile data
             'address' => ['nullable', 'string', 'max:500'],
             'emergency_contact' => ['nullable', 'string', 'max:20'],
+    
+            // Availability
+            'availability' => ['nullable', 'array'],
+            'availability.*.day_of_week' => ['required_with:availability', 'string'],
+            'availability.*.start_time' => ['required_with:availability', 'date_format:H:i'],
+            'availability.*.end_time' => ['required_with:availability', 'date_format:H:i', 'after:availability.*.start_time'],
         ];
     }
+    
 }
