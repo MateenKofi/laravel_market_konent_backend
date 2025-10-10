@@ -30,6 +30,7 @@ class ServiceResource extends JsonResource
             'provider' => new ProviderResource($this->whenLoaded('provider')),
             'category' => new ServiceCategoryResource($this->whenLoaded('category')),
             'images' => ServiceImageResource::collection($this->whenLoaded('images')),
+            'availability' => ServiceAvailabilityResource::collection($this->whenLoaded('availability')),
         ];
     }
 }

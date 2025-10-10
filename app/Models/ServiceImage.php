@@ -13,6 +13,9 @@ class ServiceImage extends Model
     protected $fillable = [
         'service_id',
         'url',
+        'image_path',
+        'is_primary',
+        'sort_order',
     ];
 
     /**

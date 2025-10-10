@@ -10,6 +10,8 @@ class ServiceAvailability extends Model
 {
     use HasFactory;
 
+    protected $table = 'service_availability';
+
     protected $fillable = [
         'service_id',
         'day_of_week',
