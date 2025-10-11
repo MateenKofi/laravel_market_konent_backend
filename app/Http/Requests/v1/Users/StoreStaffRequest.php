@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\v1\Users;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Enums\DaysOfWeek;
 
 class StoreStaffRequest extends FormRequest
 {
@@ -39,7 +39,15 @@ class StoreStaffRequest extends FormRequest
     
             // Availability
             'availability' => ['nullable', 'array'],
-            'availability.*.day_of_week' => ['required_with:availability', 'string'],
+            'availability.*.day_of_week' => [
+                'required_with:availability',
+                'string',
+                function ($attribute, $value, $fail) {
+                    if (!array_key_exists($value, DaysOfWeek::all())) {
+                        $fail("The {$attribute} must be a valid day of the week.");
+                    }
+                },
+            ],
             'availability.*.start_time' => ['required_with:availability', 'date_format:H:i'],
             'availability.*.end_time' => ['required_with:availability', 'date_format:H:i', 'after:availability.*.start_time'],
         ];

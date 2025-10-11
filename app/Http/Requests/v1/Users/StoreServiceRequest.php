@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\v1\Users;
 
-use Illuminate\Foundation\Http\FormRequest;
+use App\Enums\DaysOfWeek;
 
 class StoreServiceRequest extends FormRequest
 {
@@ -30,7 +30,15 @@ class StoreServiceRequest extends FormRequest
             'price' => 'required|numeric|min:0',
             'status' => 'sometimes|in:active,inactive,under_review',
             'availability' => 'sometimes|array',
-            'availability.*.day_of_week' => 'required_with:availability|string|in:Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday',
+            'availability.*.day_of_week' => [
+                'required_with:availability',
+                'string',
+                function ($attribute, $value, $fail) {
+                    if (!array_key_exists($value, DaysOfWeek::all())) {
+                        $fail("The {$attribute} must be a valid day of the week.");
+                    }
+                },
+            ],
             'availability.*.start_time' => 'required_with:availability|date_format:H:i',
             'availability.*.end_time' => 'required_with:availability|date_format:H:i|after:availability.*.start_time',
             'images' => 'sometimes|array',

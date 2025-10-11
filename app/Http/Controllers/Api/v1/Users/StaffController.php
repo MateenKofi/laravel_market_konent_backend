@@ -6,10 +6,7 @@ use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\StoreStaffRequest;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
-use App\Http\Resources\v1\Users\StaffResource;
-use App\Http\Resources\v1\BookingResource;
-use App\Models\Staff;
-use App\Models\User;
+use App\Enums\DaysOfWeek;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -19,8 +16,17 @@ use Illuminate\Validation\ValidationException;
 use App\Http\Requests\v1\Users\UpdateStaffRequest;
 use Throwable;
 
-class StaffController extends Controller
-{
+    /**
+     * Convert day name to day number.
+     *
+     * @param  string  $dayName
+     * @return int|null
+     */
+    private function dayNameToNumber(string $dayName): ?int
+    {
+        return DaysOfWeek::all()[$dayName] ?? null;
+    }
+
     /**
      * Display a listing of staff members.
      */
@@ -100,7 +106,19 @@ class StaffController extends Controller
 
             // ✅ Optional: add availability
             if (!empty($validated['availability'])) {
-                $staff->availability()->createMany($validated['availability']);
+                foreach ($validated['availability'] as $availability) {
+                    $dayNumber = $this->dayNameToNumber($availability['day_of_week']);
+
+                    if ($dayNumber === null) {
+                        return ApiResponse::validationError(['availability' => ['Invalid day of week: ' . $availability['day_of_week']]]);
+                    }
+
+                    $staff->availability()->create([
+                        'day_of_week' => $dayNumber,
+                        'start_time' => $availability['start_time'],
+                        'end_time' => $availability['end_time'],
+                    ]);
+                }
             }
 
             DB::commit();
@@ -179,8 +197,14 @@ class StaffController extends Controller
 
                 // Create new availability records
                 foreach ($availabilityData as $availability) {
+                    $dayNumber = $this->dayNameToNumber($availability['day_of_week']);
+
+                    if ($dayNumber === null) {
+                        return ApiResponse::validationError(['availability' => ['Invalid day of week: ' . $availability['day_of_week']]]);
+                    }
+
                     $staff->availability()->create([
-                        'day_of_week' => $availability['day_of_week'],
+                        'day_of_week' => $dayNumber,
                         'start_time' => $availability['start_time'],
                         'end_time'   => $availability['end_time'],
                     ]);

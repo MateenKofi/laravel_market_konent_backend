@@ -7,17 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Provider;
-use App\Http\Resources\v1\Users\ServiceResource;
-use App\Http\Resources\v1\Users\ServiceCategoryResource;
-use App\Http\Requests\v1\Users\StoreServiceRequest;
-use App\Http\Requests\v1\Users\UpdateServiceRequest;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
-use Throwable;
+use App\Enums\DaysOfWeek;
 
 class ServicesController extends Controller
 {
@@ -29,17 +19,7 @@ class ServicesController extends Controller
      */
     private function dayNameToNumber(string $dayName): ?int
     {
-        $days = [
-            'Sunday' => 0,
-            'Monday' => 1,
-            'Tuesday' => 2,
-            'Wednesday' => 3,
-            'Thursday' => 4,
-            'Friday' => 5,
-            'Saturday' => 6,
-        ];
-
-        return $days[$dayName] ?? null;
+        return DaysOfWeek::all()[$dayName] ?? null;
     }
     /**
      * Display a listing of services for the authenticated provider.
