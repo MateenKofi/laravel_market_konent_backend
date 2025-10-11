@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\v1\Users;
 
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\StoreStaffRequest;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
@@ -9,10 +10,14 @@ use App\Http\Resources\v1\Users\StaffResource;
 use App\Http\Resources\v1\BookingResource;
 use App\Models\Staff;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use App\Http\Requests\v1\Users\UpdateStaffRequest;
+use Throwable;
 
 class StaffController extends Controller
 {
@@ -50,70 +55,71 @@ class StaffController extends Controller
 
         $staff = $query->paginate($request->get('per_page', 15));
 
-        return response()->json([
-            'success' => true,
-            'data' => StaffResource::collection($staff),
-            'pagination' => [
-                'total' => $staff->total(),
-                'per_page' => $staff->perPage(),
-                'current_page' => $staff->currentPage(),
-                'last_page' => $staff->lastPage(),
-            ]
-        ]);
+        return ApiResponse::success(StaffResource::collection($staff), 'Staff members retrieved successfully', 200);
     }
 
     /**
      * Store a newly created staff member.
      */
-  public function store(StoreStaffRequest $request): JsonResponse
-{
-    // ✅ Validate request data
-    $validated = $request->validated();
+    public function store(StoreStaffRequest $request): JsonResponse
+    {
+        DB::beginTransaction();
+        try {
+            // ✅ Validate request data
+            $validated = $request->validated();
 
-    // ✅ Create user
-    $user = User::create([
-        'name' => $validated['name'],
-        'email' => $validated['email'],
-        'phone' => $validated['phone'] ?? null,
-        'password' => Hash::make($validated['password']),
-        'role' => 'staff',
-        'status' => 'active',
-    ]);
+            // ✅ Create user
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'] ?? null,
+                'password' => Hash::make($validated['password']),
+                'role' => 'staff',
+                'status' => 'active',
+            ]);
 
-    // ✅ Assign role
-    $user->syncRoles(['staff']);
+            // ✅ Assign role
+            $user->syncRoles(['staff']);
 
-    // ✅ Create staff record
-    $staff = $user->staff()->create([
-        'provider_id' => $validated['provider_id'],
-        'user_id' => $user->id,
-        'role' => $validated['staff_role'],
-        'status' => $validated['status'] ?? 'active',
-    ]);
+            // ✅ Create staff record
+            $staff = $user->staff()->create([
+                'provider_id' => $validated['provider_id'],
+                'user_id' => $user->id,
+                'role' => $validated['staff_role'],
+                'status' => $validated['status'] ?? 'active',
+            ]);
 
-    // ✅ Optional: create user profile
-    if (!empty($validated['address']) || !empty($validated['emergency_contact'])) {
-        $user->profile()->create([
-            'address' => $validated['address'] ?? null,
-            'emergency_contact' => $validated['emergency_contact'] ?? null,
-            'user_id' => $user->id,
-        ]);
+            // ✅ Optional: create user profile
+            if (!empty($validated['address']) || !empty($validated['emergency_contact'])) {
+                $user->profile()->create([
+                    'address' => $validated['address'] ?? null,
+                    'emergency_contact' => $validated['emergency_contact'] ?? null,
+                    'user_id' => $user->id,
+                ]);
+            }
+
+            // ✅ Optional: add availability
+            if (!empty($validated['availability'])) {
+                $staff->availability()->createMany($validated['availability']);
+            }
+
+            DB::commit();
+
+            // ✅ Eager load relationships for response
+            $staff->load(['user', 'user.profile', 'provider', 'availability']);
+
+            return ApiResponse::success(new StaffResource($staff), 'Staff member registered successfully', 201);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to create staff member', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
     }
-
-    // ✅ Optional: add availability
-    if (!empty($validated['availability'])) {
-        $staff->availability()->createMany($validated['availability']);
-    }
-
-    // ✅ Eager load relationships for response
-    $staff->load(['user', 'user.profile', 'provider', 'availability']);
-
-    return response()->json([
-        'success' => true,
-        'message' => 'Staff member registered successfully',
-        'data' => new StaffResource($staff),
-    ], 201);
-}
 
 
     /**
@@ -123,10 +129,7 @@ class StaffController extends Controller
     {
         $staff->load(['user', 'user.profile', 'provider.user', 'bookings', 'availability']);
 
-        return response()->json([
-            'success' => true,
-            'data' => new StaffResource($staff)
-        ]);
+        return ApiResponse::success(new StaffResource($staff));
     }
 
     /**
@@ -134,66 +137,75 @@ class StaffController extends Controller
      */
     public function update(UpdateStaffRequest $request, Staff $staff): JsonResponse
     {
-        // Ensure user relationship is loaded
-        $staff->load('user');
+        DB::beginTransaction();
+        try {
+            // Ensure user relationship is loaded
+            $staff->load('user');
 
-        // Resolve user linked to staff
-        $user = $staff->user;
+            // Resolve user linked to staff
+            $user = $staff->user;
 
-        // Check if staff has associated user
-        if (!$user) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Staff member does not have an associated user account. Please contact support.'
-            ], 400);
-        }
-
-        // Update user details
-        $userData = $request->only(['name', 'email', 'phone']);
-
-        $user->update($userData);
-
-        // Update staff status only (not role)
-        if ($request->filled('status')) {
-            $staff->update(['status' => $request->status]);
-        }
-
-        // Update or create profile
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = $request->only(['address', 'emergency_contact']);
-
-            if ($user->profile) {
-                $user->profile->update($profileData);
-            } else {
-                $user->profile()->create(array_merge($profileData, ['user_id' => $user->id]));
+            // Check if staff has associated user
+            if (!$user) {
+                return ApiResponse::error('Staff member does not have an associated user account. Please contact support.', null, 400);
             }
-        }
 
-        // Handle availability update
-        if ($request->filled('availability')) {
-            $availabilityData = $request->availability;
+            // Update user details
+            $userData = $request->only(['name', 'email', 'phone']);
+            $user->update($userData);
 
-            // Clear old availability
-            $staff->availability()->delete();
-
-            // Create new availability records
-            foreach ($availabilityData as $availability) {
-                $staff->availability()->create([
-                    'day_of_week' => $availability['day_of_week'],
-                    'start_time' => $availability['start_time'],
-                    'end_time'   => $availability['end_time'],
-                ]);
+            // Update staff status only (not role)
+            if ($request->filled('status')) {
+                $staff->update(['status' => $request->status]);
             }
+
+            // Update or create profile
+            if ($request->filled('address') || $request->filled('emergency_contact')) {
+                $profileData = $request->only(['address', 'emergency_contact']);
+
+                if ($user->profile) {
+                    $user->profile->update($profileData);
+                } else {
+                    $user->profile()->create(array_merge($profileData, ['user_id' => $user->id]));
+                }
+            }
+
+            // Handle availability update
+            if ($request->filled('availability')) {
+                $availabilityData = $request->availability;
+
+                // Clear old availability
+                $staff->availability()->delete();
+
+                // Create new availability records
+                foreach ($availabilityData as $availability) {
+                    $staff->availability()->create([
+                        'day_of_week' => $availability['day_of_week'],
+                        'start_time' => $availability['start_time'],
+                        'end_time'   => $availability['end_time'],
+                    ]);
+                }
+            }
+
+            DB::commit();
+
+            // Reload relationships
+            $staff->load(['user', 'user.profile', 'provider', 'availability']);
+
+            return ApiResponse::success(new StaffResource($staff), 'Staff member updated successfully', 200);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (ModelNotFoundException $e) {
+            DB::rollBack();
+            return ApiResponse::notFound('Staff not found');
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to update staff member', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
         }
-
-        // Reload relationships
-        $staff->load(['user', 'user.profile', 'provider', 'availability']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Staff member updated successfully',
-            'data' => new StaffResource($staff),
-        ]);
     }
 
 
@@ -206,13 +218,23 @@ class StaffController extends Controller
             'status' => 'required|in:active,inactive,terminated,on_leave'
         ]);
 
-        $staff->update(['status' => $request->status]);
+        DB::beginTransaction();
+        try {
+            $staff->update(['status' => $request->status]);
 
-        return response()->json([
-            'success' => true,
-            'message' => "Staff status updated to {$request->status}",
-            'data' => new StaffResource($staff)
-        ]);
+            DB::commit();
+
+            return ApiResponse::success(new StaffResource($staff), "Staff status updated to {$request->status}", 200);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to update staff status', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
     }
 
     /**
@@ -238,16 +260,7 @@ class StaffController extends Controller
 
         $bookings = $query->orderBy('scheduled_date', 'desc')->paginate($request->get('per_page', 10));
 
-        return response()->json([
-            'success' => true,
-            'data' => BookingResource::collection($bookings),
-            'pagination' => [
-                'total' => $bookings->total(),
-                'per_page' => $bookings->perPage(),
-                'current_page' => $bookings->currentPage(),
-                'last_page' => $bookings->lastPage(),
-            ]
-        ]);
+        return ApiResponse::success(BookingResource::collection($bookings), 'Bookings retrieved successfully', 200);
     }
 
     /**
@@ -256,20 +269,14 @@ class StaffController extends Controller
     public function showProfile(): JsonResponse
     {
         $staff = auth()->user()->staff;
-        
+
         if (!$staff) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Staff profile not found'
-            ], 404);
+            return ApiResponse::notFound('Staff profile not found');
         }
 
         $staff->load(['user', 'user.profile', 'provider']);
 
-        return response()->json([
-            'success' => true,
-            'data' => new StaffResource($staff)
-        ]);
+        return ApiResponse::success(new StaffResource($staff));
     }
 
     /**
@@ -278,12 +285,9 @@ class StaffController extends Controller
     public function updateProfile(UpdateUserRequest $request): JsonResponse
     {
         $staff = auth()->user()->staff;
-        
+
         if (!$staff) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Staff profile not found'
-            ], 404);
+            return ApiResponse::notFound('Staff profile not found');
         }
 
         return $this->update($request, $staff);
@@ -295,12 +299,9 @@ class StaffController extends Controller
     public function getMyBookings(Request $request): JsonResponse
     {
         $staff = auth()->user()->staff;
-        
+
         if (!$staff) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Staff profile not found'
-            ], 404);
+            return ApiResponse::notFound('Staff profile not found');
         }
 
         return $this->getBookings($request, $staff);
@@ -313,7 +314,7 @@ class StaffController extends Controller
     {
         $providerId = auth()->user()->provider->id;
         $request->merge(['provider_id' => $providerId]);
-        
+
         return $this->index($request);
     }
 
@@ -329,10 +330,7 @@ class StaffController extends Controller
             'monthly_bookings' => $staff->bookings()->whereMonth('created_at', now()->month)->count(),
         ];
 
-        return response()->json([
-            'success' => true,
-            'data' => $stats
-        ]);
+        return ApiResponse::success($stats, 'Dashboard data retrieved successfully', 200);
     }
 
     /**
@@ -340,20 +338,28 @@ class StaffController extends Controller
      */
     public function destroy(Staff $staff): JsonResponse
     {
-        // Check if staff has associated user before deactivating
-        if ($staff->user) {
-            // Soft delete by deactivating
-            $staff->update(['status' => 'terminated']);
-            $staff->user->deactivate();
-        } else {
-            // If no user, just terminate the staff record
-            $staff->update(['status' => 'terminated']);
-        }
+        DB::beginTransaction();
+        try {
+            // Check if staff has associated user before deactivating
+            if ($staff->user) {
+                // Soft delete by deactivating
+                $staff->update(['status' => 'terminated']);
+                $staff->user->deactivate();
+            } else {
+                // If no user, just terminate the staff record
+                $staff->update(['status' => 'terminated']);
+            }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Staff member terminated successfully'
-        ]);
+            DB::commit();
+
+            return ApiResponse::success(null, 'Staff member terminated successfully', 200);
+
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to terminate staff member', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
     }
 
     /**

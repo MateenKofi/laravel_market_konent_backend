@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers\Api\v1\Users;
 
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\v1\Users\ClientResource;
 use App\Http\Resources\v1\BookingResource;
 use App\Models\User;
 use App\Models\Client;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
+use Throwable;
 
 class ClientController extends Controller
 {
@@ -37,16 +42,7 @@ class ClientController extends Controller
 
         $clients = $query->paginate($request->get('per_page', 15));
 
-        return response()->json([
-            'success' => true,
-            'data' => ClientResource::collection($clients),
-            'pagination' => [
-                'total' => $clients->total(),
-                'per_page' => $clients->perPage(),
-                'current_page' => $clients->currentPage(),
-                'last_page' => $clients->lastPage(),
-            ]
-        ]);
+        return ApiResponse::success(ClientResource::collection($clients), 'Clients retrieved successfully', 200);
     }
 
     /**
@@ -56,10 +52,7 @@ class ClientController extends Controller
     {
         $client->load(['user', 'user.profile', 'user.bookings.service', 'user.reviews', 'user.payments']);
 
-        return response()->json([
-            'success' => true,
-            'data' => new ClientResource($client)
-        ]);
+        return ApiResponse::success(new ClientResource($client));
     }
 
     /**
@@ -78,10 +71,7 @@ class ClientController extends Controller
             'last_booking_at' => $client->last_booking_at,
         ];
 
-        return response()->json([
-            'success' => true,
-            'data' => $stats
-        ]);
+        return ApiResponse::success($stats, 'Dashboard data retrieved successfully', 200);
     }
 
     /**
@@ -91,20 +81,14 @@ class ClientController extends Controller
     {
         $user = auth()->user();
         $client = $user->client;
-        
+
         if (!$client) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Client profile not found'
-            ], 404);
+            return ApiResponse::notFound('Client profile not found');
         }
-        
+
         $client->load(['user', 'user.profile']);
 
-        return response()->json([
-            'success' => true,
-            'data' => new ClientResource($client)
-        ]);
+        return ApiResponse::success(new ClientResource($client));
     }
 
     /**
@@ -112,48 +96,55 @@ class ClientController extends Controller
      */
     public function updateProfile(UpdateUserRequest $request): JsonResponse
     {
-        $user = auth()->user();
-        $client = $user->client;
-        
-        if (!$client) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Client profile not found'
-            ], 404);
-        }
-        
-        $userData = $request->only(['name', 'email', 'phone']);
-        if ($request->filled('password')) {
-            $userData['password'] = Hash::make($request->password);
-        }
+        DB::beginTransaction();
+        try {
+            $user = auth()->user();
+            $client = $user->client;
 
-        $user->update($userData);
-
-        // Update client-specific data
-        $clientData = $request->only(['preferred_contact_method', 'notes']);
-        if (!empty($clientData)) {
-            $client->update($clientData);
-        }
-
-        // Update profile
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = $request->only(['address', 'emergency_contact']);
-            
-            if ($user->profile) {
-                $user->profile->update($profileData);
-            } else {
-                $profileData['user_id'] = $user->id;
-                $user->profile()->create($profileData);
+            if (!$client) {
+                return ApiResponse::notFound('Client profile not found');
             }
+
+            $userData = $request->only(['name', 'email', 'phone']);
+            if ($request->filled('password')) {
+                $userData['password'] = Hash::make($request->password);
+            }
+
+            $user->update($userData);
+
+            // Update client-specific data
+            $clientData = $request->only(['preferred_contact_method', 'notes']);
+            if (!empty($clientData)) {
+                $client->update($clientData);
+            }
+
+            // Update profile
+            if ($request->filled('address') || $request->filled('emergency_contact')) {
+                $profileData = $request->only(['address', 'emergency_contact']);
+
+                if ($user->profile) {
+                    $user->profile->update($profileData);
+                } else {
+                    $profileData['user_id'] = $user->id;
+                    $user->profile()->create($profileData);
+                }
+            }
+
+            DB::commit();
+
+            $client->load(['user', 'user.profile']);
+
+            return ApiResponse::success(new ClientResource($client), 'Profile updated successfully', 200);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to update profile', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
         }
-
-        $client->load(['user', 'user.profile']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Profile updated successfully',
-            'data' => new ClientResource($client)
-        ]);
     }
 
     /**
@@ -163,14 +154,11 @@ class ClientController extends Controller
     {
         $user = auth()->user();
         $client = $user->client;
-        
+
         if (!$client) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Client profile not found'
-            ], 404);
+            return ApiResponse::notFound('Client profile not found');
         }
-        
+
         return $this->getBookingHistory($request, $client);
     }
 
@@ -197,16 +185,7 @@ class ClientController extends Controller
 
         $bookings = $query->orderBy('scheduled_date', 'desc')->paginate($request->get('per_page', 10));
 
-        return response()->json([
-            'success' => true,
-            'data' => BookingResource::collection($bookings),
-            'pagination' => [
-                'total' => $bookings->total(),
-                'per_page' => $bookings->perPage(),
-                'current_page' => $bookings->currentPage(),
-                'last_page' => $bookings->lastPage(),
-            ]
-        ]);
+        return ApiResponse::success(BookingResource::collection($bookings), 'Bookings retrieved successfully', 200);
     }
 
     /**
@@ -214,49 +193,59 @@ class ClientController extends Controller
      */
     public function register(Request $request): JsonResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|confirmed|min:8',
-            'phone' => 'nullable|string|max:20',
-            'address' => 'nullable|string|max:500',
-            'emergency_contact' => 'nullable|string|max:20',
-        ]);
+        DB::beginTransaction();
+        try {
+            $request->validate([
+                'name' => 'required|string|max:255',
+                'email' => 'required|email|unique:users,email',
+                'password' => 'required|confirmed|min:8',
+                'phone' => 'nullable|string|max:20',
+                'address' => 'nullable|string|max:500',
+                'emergency_contact' => 'nullable|string|max:20',
+            ]);
 
-        $userData = $request->only(['name', 'email', 'phone']);
-        $userData['password'] = Hash::make($request->password);
-        $userData['role'] = 'client';
-        $userData['status'] = 'active';
+            $userData = $request->only(['name', 'email', 'phone']);
+            $userData['password'] = Hash::make($request->password);
+            $userData['role'] = 'client';
+            $userData['status'] = 'active';
 
-        $user = User::create($userData);
+            $user = User::create($userData);
 
-        // Assign client role
-        $user->assignRole('client');
+            // Assign client role
+            $user->assignRole('client');
 
-        // Create client profile
-        $clientData = [
-            'user_id' => $user->id,
-            'status' => 'active',
-            'total_bookings' => 0,
-            'total_spent' => 0.00,
-        ];
-        $client = Client::create($clientData);
+            // Create client profile
+            $clientData = [
+                'user_id' => $user->id,
+                'status' => 'active',
+                'total_bookings' => 0,
+                'total_spent' => 0.00,
+            ];
+            $client = Client::create($clientData);
 
-        // Create profile if data provided
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = array_merge(
-                $request->only(['address', 'emergency_contact']),
-                ['user_id' => $user->id]
-            );
-            $user->profile()->create($profileData);
+            // Create profile if data provided
+            if ($request->filled('address') || $request->filled('emergency_contact')) {
+                $profileData = array_merge(
+                    $request->only(['address', 'emergency_contact']),
+                    ['user_id' => $user->id]
+                );
+                $user->profile()->create($profileData);
+            }
+
+            DB::commit();
+
+            $client->load(['user', 'user.profile']);
+
+            return ApiResponse::success(new ClientResource($client), 'Client registered successfully', 201);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to register client', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
         }
-
-        $client->load(['user', 'user.profile']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Client registered successfully',
-            'data' => new ClientResource($client)
-        ], 201);
     }
 }

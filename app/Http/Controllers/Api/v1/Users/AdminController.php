@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\v1\Users;
 
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\StoreUserRequest;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
@@ -10,9 +11,13 @@ use App\Http\Resources\v1\Users\ClientResource;
 use App\Http\Resources\v1\Users\ProviderResource;
 use App\Http\Resources\v1\Users\StaffResource;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AdminController extends Controller
 {
@@ -43,16 +48,7 @@ class AdminController extends Controller
 
         $users = $query->paginate($request->get('per_page', 15));
 
-        return response()->json([
-            'success' => true,
-            'data' => UserResource::collection($users),
-            'pagination' => [
-                'total' => $users->total(),
-                'per_page' => $users->perPage(),
-                'current_page' => $users->currentPage(),
-                'last_page' => $users->lastPage(),
-            ]
-        ]);
+        return ApiResponse::success(UserResource::collection($users), 'Users retrieved successfully', 200);
     }
 
     /**
@@ -60,49 +56,59 @@ class AdminController extends Controller
      */
     public function store(StoreUserRequest $request): JsonResponse
     {
-        $userData = $request->only(['name', 'email', 'phone', 'role', 'status']);
-        $userData['password'] = Hash::make($request->password);
+        DB::beginTransaction();
+        try {
+            $userData = $request->only(['name', 'email', 'phone', 'role', 'status']);
+            $userData['password'] = Hash::make($request->password);
 
-        $user = User::create($userData);
+            $user = User::create($userData);
 
-        // Assign role using Spatie permissions
-        $user->assignRole($request->role);
+            // Assign role using Spatie permissions
+            $user->assignRole($request->role);
 
-        // Create provider if role is provider
-        if ($request->role === 'provider') {
-            $providerData = $request->only([
-                'business_name', 'business_type', 'registration_number',
-                'address', 'website', 'description', 'tax_number'
+            // Create provider if role is provider
+            if ($request->role === 'provider') {
+                $providerData = $request->only([
+                    'business_name', 'business_type', 'registration_number',
+                    'address', 'website', 'description', 'tax_number'
+                ]);
+                $providerData['user_id'] = $user->id;
+                $user->provider()->create($providerData);
+            }
+
+            // Create staff if role is staff
+            if ($request->role === 'staff') {
+                $staffData = [
+                    'provider_id' => $request->provider_id,
+                    'user_id' => $user->id,
+                    'role' => $request->staff_role,
+                    'status' => 'active'
+                ];
+                $user->staff()->create($staffData);
+            }
+
+            // Create profile
+            if ($request->filled('address') || $request->filled('emergency_contact')) {
+                $profileData = $request->only(['address', 'emergency_contact']);
+                $profileData['user_id'] = $user->id;
+                $user->profile()->create($profileData);
+            }
+
+            DB::commit();
+
+            $user->load(['profile', 'provider', 'staff']);
+
+            return ApiResponse::success(new UserResource($user), 'User created successfully', 201);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to create user', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
             ]);
-            $providerData['user_id'] = $user->id;
-            $user->provider()->create($providerData);
-        } 
-
-        // Create staff if role is staff
-        if ($request->role === 'staff') {
-            $staffData = [
-                'provider_id' => $request->provider_id,
-                'user_id' => $user->id,
-                'role' => $request->staff_role,
-                'status' => 'active'
-            ];
-            $user->staff()->create($staffData);
         }
-
-        // Create profile
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = $request->only(['address', 'emergency_contact']);
-            $profileData['user_id'] = $user->id;
-            $user->profile()->create($profileData);
-        }
-
-        $user->load(['profile', 'provider', 'staff']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'User created successfully',
-            'data' => new UserResource($user)
-        ], 201);
     }
 
     /**
@@ -110,41 +116,51 @@ class AdminController extends Controller
      */
     public function registerAdmin(Request $request): JsonResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|confirmed|min:8',
-            'phone' => 'nullable|string|max:20',
-            'role' => 'required|in:admin,super_admin',
-            'address' => 'nullable|string|max:500',
-            'emergency_contact' => 'nullable|string|max:20',
-        ]);
+        DB::beginTransaction();
+        try {
+            $request->validate([
+                'name' => 'required|string|max:255',
+                'email' => 'required|email|unique:users,email',
+                'password' => 'required|confirmed|min:8',
+                'phone' => 'nullable|string|max:20',
+                'role' => 'required|in:admin,super_admin',
+                'address' => 'nullable|string|max:500',
+                'emergency_contact' => 'nullable|string|max:20',
+            ]);
 
-        $userData = $request->only(['name', 'email', 'phone', 'role']);
-        $userData['password'] = Hash::make($request->password);
-        $userData['status'] = 'active';
+            $userData = $request->only(['name', 'email', 'phone', 'role']);
+            $userData['password'] = Hash::make($request->password);
+            $userData['status'] = 'active';
 
-        $user = User::create($userData);
+            $user = User::create($userData);
 
-        // Assign role using Spatie permissions
-        $user->assignRole($request->role);
+            // Assign role using Spatie permissions
+            $user->assignRole($request->role);
 
-        // Create profile if data provided
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = array_merge(
-                $request->only(['address', 'emergency_contact']),
-                ['user_id' => $user->id]
-            );
-            $user->profile()->create($profileData);
+            // Create profile if data provided
+            if ($request->filled('address') || $request->filled('emergency_contact')) {
+                $profileData = array_merge(
+                    $request->only(['address', 'emergency_contact']),
+                    ['user_id' => $user->id]
+                );
+                $user->profile()->create($profileData);
+            }
+
+            DB::commit();
+
+            $user->load(['profile']);
+
+            return ApiResponse::success(new UserResource($user), 'Admin user created successfully', 201);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to create admin user', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
         }
-
-        $user->load(['profile']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Admin user created successfully',
-            'data' => new UserResource($user)
-        ], 201);
     }
 
     /**
@@ -154,10 +170,7 @@ class AdminController extends Controller
     {
         $user->load(['profile', 'provider', 'staff']);
 
-        return response()->json([
-            'success' => true,
-            'data' => new UserResource($user)
-        ]);
+        return ApiResponse::success(new UserResource($user));
     }
 
     /**
@@ -165,38 +178,48 @@ class AdminController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user): JsonResponse
     {
-        $userData = $request->only(['name', 'email', 'phone', 'role', 'status']);
-        
-        if ($request->filled('password')) {
-            $userData['password'] = Hash::make($request->password);
-        }
+        DB::beginTransaction();
+        try {
+            $userData = $request->only(['name', 'email', 'phone', 'role', 'status']);
 
-        $user->update($userData);
-
-        // Update role if changed
-        if ($request->filled('role') && $user->role !== $request->role) {
-            $user->syncRoles([$request->role]);
-        }
-
-        // Update profile
-        if ($request->filled('address') || $request->filled('emergency_contact')) {
-            $profileData = $request->only(['address', 'emergency_contact']);
-            
-            if ($user->profile) {
-                $user->profile->update($profileData);
-            } else {
-                $profileData['user_id'] = $user->id;
-                $user->profile()->create($profileData);
+            if ($request->filled('password')) {
+                $userData['password'] = Hash::make($request->password);
             }
+
+            $user->update($userData);
+
+            // Update role if changed
+            if ($request->filled('role') && $user->role !== $request->role) {
+                $user->syncRoles([$request->role]);
+            }
+
+            // Update profile
+            if ($request->filled('address') || $request->filled('emergency_contact')) {
+                $profileData = $request->only(['address', 'emergency_contact']);
+
+                if ($user->profile) {
+                    $user->profile->update($profileData);
+                } else {
+                    $profileData['user_id'] = $user->id;
+                    $user->profile()->create($profileData);
+                }
+            }
+
+            DB::commit();
+
+            $user->load(['profile', 'provider', 'staff']);
+
+            return ApiResponse::success(new UserResource($user), 'User updated successfully', 200);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+            return ApiResponse::validationError($e->errors());
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to update user', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
         }
-
-        $user->load(['profile', 'provider', 'staff']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'User updated successfully',
-            'data' => new UserResource($user)
-        ]);
     }
 
     /**
@@ -204,13 +227,21 @@ class AdminController extends Controller
      */
     public function destroy(User $user): JsonResponse
     {
-        // Soft delete by deactivating
-        $user->deactivate();
+        DB::beginTransaction();
+        try {
+            // Soft delete by deactivating
+            $user->deactivate();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'User deactivated successfully'
-        ]);
+            DB::commit();
+
+            return ApiResponse::success(null, 'User deactivated successfully', 200);
+
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to deactivate user', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
     }
 
     /**
@@ -227,10 +258,7 @@ class AdminController extends Controller
             default => UserResource::class
         };
 
-        return response()->json([
-            'success' => true,
-            'data' => $resourceClass::collection($users)
-        ]);
+        return ApiResponse::success($resourceClass::collection($users), 'Users retrieved successfully', 200);
     }
 
     /**
@@ -260,16 +288,7 @@ class AdminController extends Controller
 
         $users = $query->paginate($request->get('per_page', 15));
 
-        return response()->json([
-            'success' => true,
-            'data' => UserResource::collection($users),
-            'pagination' => [
-                'total' => $users->total(),
-                'per_page' => $users->perPage(),
-                'current_page' => $users->currentPage(),
-                'last_page' => $users->lastPage(),
-            ]
-        ]);
+        return ApiResponse::success(UserResource::collection($users), 'All users retrieved successfully', 200);
     }
 
     /**
@@ -277,13 +296,20 @@ class AdminController extends Controller
      */
     public function reactivate(User $user): JsonResponse
     {
-        $user->restore();
-        $user->update(['status' => 'active']);
+        DB::beginTransaction();
+        try {
+            $user->restore();
+            $user->update(['status' => 'active']);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'User reactivated successfully',
-            'data' => new UserResource($user)
-        ]);
+            DB::commit();
+
+            return ApiResponse::success(new UserResource($user), 'User reactivated successfully', 200);
+
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to reactivate user', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
     }
 }
