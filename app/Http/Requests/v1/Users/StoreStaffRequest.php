@@ -3,6 +3,7 @@
 namespace App\Http\Requests\v1\Users;
 
 use App\Enums\DaysOfWeek;
+use Illuminate\Foundation\Http\FormRequest;
 
 class StoreStaffRequest extends FormRequest
 {

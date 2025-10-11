@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\v1\Users\ClientController;
+use App\Http\Controllers\Api\v1\Users\BookingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -13,12 +14,14 @@ use App\Http\Controllers\Api\v1\Users\ClientController;
 */
 
 Route::prefix('client')->middleware(['role:client|admin|super_admin'])->group(function () {
-    
+
     // Client Profile Management
     Route::get('/', [ClientController::class, 'showProfile']);
     Route::put('/', [ClientController::class, 'updateProfile']);
     Route::patch('/', [ClientController::class, 'updateProfile']);
     Route::get('/dashboard', [ClientController::class, 'dashboard']);
-    Route::get('/bookings', [ClientController::class, 'getBookings']);
-    
+
+    // Client Booking Management - Now handled by BookingController for shared operations
+    Route::get('/bookings', [BookingController::class, 'getMyBookings']);
+
 });

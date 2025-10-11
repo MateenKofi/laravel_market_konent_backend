@@ -6,6 +6,11 @@ use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\StoreStaffRequest;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
+use App\Http\Requests\v1\Users\UpdateStaffRequest;
+use App\Http\Resources\v1\Users\StaffResource;
+use App\Http\Resources\v1\Users\BookingResource;
+use App\Models\Staff;
+use App\Models\User;
 use App\Enums\DaysOfWeek;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -13,9 +18,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
-use App\Http\Requests\v1\Users\UpdateStaffRequest;
 use Throwable;
 
+class StaffController extends Controller
+{
     /**
      * Convert day name to day number.
      *
@@ -389,9 +395,8 @@ use Throwable;
     /**
      * Register a new staff member.
      */
-   public function register(StoreStaffRequest $request): JsonResponse
-{
-    return $this->store($request);
-}
-
+    public function register(StoreStaffRequest $request): JsonResponse
+    {
+        return $this->store($request);
+    }
 }
