@@ -1,8 +1,8 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\v1\Users\ClientController;
-use App\Http\Controllers\Api\v1\Users\BookingController;
+use App\Http\Controllers\Client\ClientController;
+use App\Http\Controllers\Client\BookingController;
 
 /*
 |--------------------------------------------------------------------------

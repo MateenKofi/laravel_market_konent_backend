@@ -1,15 +1,12 @@
 <?php
 
-namespace App\Http\Controllers\Api\v1\Users;
+namespace App\Http\Controllers\Admin;
 
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\StoreUserRequest;
 use App\Http\Requests\v1\Users\UpdateUserRequest;
 use App\Http\Resources\v1\Users\UserResource;
-use App\Http\Resources\v1\Users\ClientResource;
-use App\Http\Resources\v1\Users\ProviderResource;
-use App\Http\Resources\v1\Users\StaffResource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -19,7 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
-class AdminController extends Controller
+class UserManagementController extends Controller
 {
     /**
      * Display a listing of users.
@@ -112,58 +109,6 @@ class AdminController extends Controller
     }
 
     /**
-     * Public admin registration (no authentication required).
-     */
-    public function registerAdmin(Request $request): JsonResponse
-    {
-        DB::beginTransaction();
-        try {
-            $request->validate([
-                'name' => 'required|string|max:255',
-                'email' => 'required|email|unique:users,email',
-                'password' => 'required|confirmed|min:8',
-                'phone' => 'nullable|string|max:20',
-                'role' => 'required|in:admin,super_admin',
-                'address' => 'nullable|string|max:500',
-                'emergency_contact' => 'nullable|string|max:20',
-            ]);
-
-            $userData = $request->only(['name', 'email', 'phone', 'role']);
-            $userData['password'] = Hash::make($request->password);
-            $userData['status'] = 'active';
-
-            $user = User::create($userData);
-
-            // Assign role using Spatie permissions
-            $user->assignRole($request->role);
-
-            // Create profile if data provided
-            if ($request->filled('address') || $request->filled('emergency_contact')) {
-                $profileData = array_merge(
-                    $request->only(['address', 'emergency_contact']),
-                    ['user_id' => $user->id]
-                );
-                $user->profile()->create($profileData);
-            }
-
-            DB::commit();
-
-            $user->load(['profile']);
-
-            return ApiResponse::success(new UserResource($user), 'Admin user created successfully', 201);
-
-        } catch (ValidationException $e) {
-            DB::rollBack();
-            return ApiResponse::validationError($e->errors());
-        } catch (Throwable $e) {
-            DB::rollBack();
-            return ApiResponse::serverError('Failed to create admin user', [
-                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
-            ]);
-        }
-    }
-
-    /**
      * Display the specified user.
      */
     public function show(User $user): JsonResponse
@@ -242,23 +187,6 @@ class AdminController extends Controller
                 'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
             ]);
         }
-    }
-
-    /**
-     * Get users by role.
-     */
-    public function getUsersByRole(Request $request, string $role_name): JsonResponse
-    {
-        $users = User::where('role', $role_name)->with(['profile', 'provider', 'staff'])->get();
-
-        $resourceClass = match($role_name) {
-            'provider' => ProviderResource::class,
-            'staff' => StaffResource::class,
-            'client' => ClientResource::class,
-            default => UserResource::class
-        };
-
-        return ApiResponse::success($resourceClass::collection($users), 'Users retrieved successfully', 200);
     }
 
     /**

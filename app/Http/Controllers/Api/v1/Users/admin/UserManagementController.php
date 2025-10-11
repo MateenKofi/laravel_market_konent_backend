@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Api\v1\Users;
+namespace App\Http\Controllers\Api\v1\Users\Admin;
 
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
@@ -184,6 +184,58 @@ class UserManagementController extends Controller
         } catch (Throwable $e) {
             DB::rollBack();
             return ApiResponse::serverError('Failed to deactivate user', [
+                'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
+    }
+
+    /**
+     * Get all users including inactive ones.
+     */
+    public function all(Request $request): JsonResponse
+    {
+        $query = User::withTrashed()->with(['profile', 'provider', 'staff']);
+
+        // Apply filters
+        if ($request->filled('role')) {
+            $query->where('role', $request->role);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query->paginate($request->get('per_page', 15));
+
+        return ApiResponse::success(UserResource::collection($users), 'All users retrieved successfully', 200);
+    }
+
+    /**
+     * Reactivate a user.
+     */
+    public function reactivate(User $user): JsonResponse
+    {
+        DB::beginTransaction();
+        try {
+            $user->restore();
+            $user->update(['status' => 'active']);
+
+            DB::commit();
+
+            return ApiResponse::success(new UserResource($user), 'User reactivated successfully', 200);
+
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to reactivate user', [
                 'exception' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
             ]);
         }

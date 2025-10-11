@@ -1,11 +1,11 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\v1\Users\ProviderController;
-use App\Http\Controllers\Api\v1\Users\ProviderProfileController;
-use App\Http\Controllers\Api\v1\Users\ProviderBankAccountController;
-use App\Http\Controllers\Api\v1\Users\ProviderDashboardController;
-use App\Http\Controllers\Api\v1\Users\StaffController;
+use App\Http\Controllers\Provider\ProviderController;
+use App\Http\Controllers\Provider\ProfileController;
+use App\Http\Controllers\Provider\BankAccountController;
+use App\Http\Controllers\Provider\DashboardController;
+use App\Http\Controllers\Staff\StaffController;
 
 /*
 |--------------------------------------------------------------------------
@@ -18,18 +18,18 @@ use App\Http\Controllers\Api\v1\Users\StaffController;
 
 Route::prefix('provider')->middleware(['role:provider|admin|super_admin'])->group(function () {
 
-    // Provider Profile Management - Now handled by ProviderProfileController
-    Route::get('/', [ProviderProfileController::class, 'showProfile']);
+    // Provider Profile Management - Now handled by ProfileController
+    Route::get('/', [ProfileController::class, 'showProfile']);
     Route::get('/{provider}', [ProviderController::class, 'show']);
-    Route::put('/', [ProviderProfileController::class, 'updateProfile']);
-    Route::patch('/', [ProviderProfileController::class, 'updateProfile']);
-    Route::get('/dashboard', [ProviderDashboardController::class, 'dashboard']);
+    Route::put('/', [ProfileController::class, 'updateProfile']);
+    Route::patch('/', [ProfileController::class, 'updateProfile']);
+    Route::get('/dashboard', [DashboardController::class, 'dashboard']);
 
-    // Bank Account Management - Now handled by ProviderBankAccountController
-    Route::get('/bank-accounts', [ProviderBankAccountController::class, 'getBankAccounts']);
-    Route::post('/bank-accounts', [ProviderBankAccountController::class, 'addBankAccount']);
-    Route::put('/bank-accounts/{bank_account_id}', [ProviderBankAccountController::class, 'updateBankAccount']);
-    Route::delete('/bank-accounts/{bank_account_id}', [ProviderBankAccountController::class, 'deleteBankAccount']);
+    // Bank Account Management - Now handled by BankAccountController
+    Route::get('/bank-accounts', [BankAccountController::class, 'getBankAccounts']);
+    Route::post('/bank-accounts', [BankAccountController::class, 'addBankAccount']);
+    Route::put('/bank-accounts/{bank_account_id}', [BankAccountController::class, 'updateBankAccount']);
+    Route::delete('/bank-accounts/{bank_account_id}', [BankAccountController::class, 'deleteBankAccount']);
 
     // Staff Management
     Route::get('/staff', [StaffController::class, 'indexForProvider']);
