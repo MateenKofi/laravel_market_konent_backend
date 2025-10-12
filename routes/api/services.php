@@ -1,25 +1,21 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\v1\ServicesController;
+use App\Http\Controllers\Services\ServicesController;
 
 /*
 |--------------------------------------------------------------------------
 | Service Routes
 |--------------------------------------------------------------------------
 |
-| All service routes require authentication and proper role authorization
+| Public and authenticated service routes
 |
 */
 
-Route::group([], function () {
-
-    // Service browsing and categories (accessible by all authenticated users)
-    Route::get('/services', [ServicesController::class, 'publicIndex']);
-    Route::get('/services/{service}', [ServicesController::class, 'publicShow']);
-    Route::get('/service-categories', [ServicesController::class, 'getCategories']);
-
-});
+// Public service browsing (NO AUTHENTICATION REQUIRED)
+Route::get('/services', [ServicesController::class, 'publicIndex']);
+Route::get('/services/{service}', [ServicesController::class, 'publicShow']);
+Route::get('/service-categories', [ServicesController::class, 'getCategories']);
 
 // Provider-only service management
 Route::middleware(['auth:sanctum', 'role:provider|admin|super_admin'])->prefix('provider')->group(function () {

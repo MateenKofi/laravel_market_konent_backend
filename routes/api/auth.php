@@ -1,10 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\v1\Auth\AuthController;
-use App\Http\Controllers\Api\v1\Users\ProviderController;
-use App\Http\Controllers\Api\v1\Users\ClientController;
-use App\Http\Controllers\Api\v1\Users\StaffController;
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Client\ClientController;
+use App\Http\Controllers\Provider\ProviderController;
+use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 
 /*
 |--------------------------------------------------------------------------
@@ -21,10 +21,9 @@ Route::post('/login', [AuthController::class, 'login']);
 // Public Registration
 Route::post('/register/provider', [ProviderController::class, 'register']);
 Route::post('/register/client', [ClientController::class, 'register']);
-Route::post('/register/staff', [StaffController::class, 'register']);
 
 // Public Admin User Creation (NO AUTHENTICATION REQUIRED)
-Route::post('/register/admin', [App\Http\Controllers\Api\v1\Users\AdminController::class, 'registerAdmin']);
+Route::post('/register/admin', [AdminAuthController::class, 'registerAdmin']);
 
 // Logout (requires authentication)
 Route::middleware('auth:sanctum')->post('/logout', [AuthController::class, 'logout']);
