@@ -38,12 +38,17 @@ class UpdateProviderProfileRequest extends FormRequest
             'business_name' => ['sometimes', 'string', 'max:255'],
             'business_type' => ['sometimes', 'string', 'max:100'],
             'registration_number' => ['nullable', 'string', 'max:100'],
+            'region' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
             'website' => ['nullable', 'url', 'max:255'],
             'description' => ['nullable', 'string'],
             'tax_number' => ['nullable', 'string', 'max:100'],
             
+            // KYC Documents (nullable)
+            'business_certificate' => ['nullable', 'file', 'mimes:jpeg,jpg,png,pdf', 'max:5120'],
+            'id_card' => ['nullable', 'file', 'mimes:jpeg,jpg,png,pdf', 'max:5120'],
+            
             // Profile information
-            'address' => ['nullable', 'string', 'max:500'],
             'emergency_contact' => ['nullable', 'string', 'max:20'],
         ];
     }

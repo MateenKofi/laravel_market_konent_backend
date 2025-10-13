@@ -22,35 +22,15 @@ use Throwable;
 class ServicesController extends Controller
 {
     /**
-     * Display a listing of services for the authenticated provider.
+     * Display a listing of services (public access).
      */
     public function index(Request $request): JsonResponse
     {
-        $user = auth()->user();
+        $query = Service::with(['category', 'provider.user', 'images', 'availability']);
 
-        // Check if user has required role
-        if (!$user->hasAnyRole(['provider', 'admin', 'super_admin'])) {
-            return ApiResponse::forbidden('Unauthorized access');
-        }
-
-        // For providers, get their own services
-        if ($user->hasRole('provider')) {
-            $provider = $user->provider;
-
-            if (!$provider) {
-                return ApiResponse::notFound('Provider profile not found');
-            }
-
-            $query = $provider->services()->with(['category', 'images', 'availability']);
-        }
-        // For admins/super admins, get all services with optional provider filter
-        else {
-            $query = Service::with(['category', 'provider.user', 'images', 'availability']);
-
-            // Filter by specific provider if requested
-            if ($request->filled('provider_id')) {
-                $query->where('provider_id', $request->provider_id);
-            }
+        // Filter by specific provider if requested
+        if ($request->filled('provider_id')) {
+            $query->where('provider_id', $request->provider_id);
         }
 
         // Filter by status

@@ -21,11 +21,14 @@ class Provider extends Model
         'business_type',
         'registration_number',
         'verification_status',
-        'address',
+        'region',
+        'city',
         'website',
         'description',
         'tax_number',
         'logo',
+        'business_certificate',
+        'id_card',
         'verified_at',
     ];
 

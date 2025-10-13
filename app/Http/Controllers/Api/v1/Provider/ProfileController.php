@@ -64,6 +64,8 @@ class ProfileController extends Controller
                 'business_name',
                 'business_type',
                 'registration_number',
+                'region',
+                'city',
                 'website',
                 'description',
                 'tax_number'
@@ -80,13 +82,34 @@ class ProfileController extends Controller
                 $providerData['logo'] = $logoPath;
             }
 
+            // Handle KYC document uploads
+            if ($request->hasFile('business_certificate')) {
+                // Delete old business certificate if exists
+                if ($provider->business_certificate && Storage::disk('public')->exists($provider->business_certificate)) {
+                    Storage::disk('public')->delete($provider->business_certificate);
+                }
+
+                $certPath = $request->file('business_certificate')->store('providers/kyc', 'public');
+                $providerData['business_certificate'] = $certPath;
+            }
+
+            if ($request->hasFile('id_card')) {
+                // Delete old ID card if exists
+                if ($provider->id_card && Storage::disk('public')->exists($provider->id_card)) {
+                    Storage::disk('public')->delete($provider->id_card);
+                }
+
+                $idCardPath = $request->file('id_card')->store('providers/kyc', 'public');
+                $providerData['id_card'] = $idCardPath;
+            }
+
             if (!empty($providerData)) {
                 $provider->update($providerData);
             }
 
-            // Update or create profile
-            if ($request->filled('address') || $request->filled('emergency_contact')) {
-                $profileData = $request->only(['address', 'emergency_contact']);
+            // Update or create profile (removed address field)
+            if ($request->filled('emergency_contact')) {
+                $profileData = $request->only(['emergency_contact']);
 
                 if ($user->profile) {
                     $user->profile->update($profileData);
@@ -140,7 +163,8 @@ class ProfileController extends Controller
                 'business_name',
                 'business_type',
                 'registration_number',
-                'address',
+                'region',
+                'city',
                 'website',
                 'description',
                 'tax_number',
@@ -158,13 +182,34 @@ class ProfileController extends Controller
                 $providerData['logo'] = $logoPath;
             }
 
+            // Handle KYC document uploads
+            if ($request->hasFile('business_certificate')) {
+                // Delete old business certificate if exists
+                if ($provider->business_certificate && Storage::disk('public')->exists($provider->business_certificate)) {
+                    Storage::disk('public')->delete($provider->business_certificate);
+                }
+
+                $certPath = $request->file('business_certificate')->store('providers/kyc', 'public');
+                $providerData['business_certificate'] = $certPath;
+            }
+
+            if ($request->hasFile('id_card')) {
+                // Delete old ID card if exists
+                if ($provider->id_card && Storage::disk('public')->exists($provider->id_card)) {
+                    Storage::disk('public')->delete($provider->id_card);
+                }
+
+                $idCardPath = $request->file('id_card')->store('providers/kyc', 'public');
+                $providerData['id_card'] = $idCardPath;
+            }
+
             if (!empty($providerData)) {
                 $provider->update($providerData);
             }
 
-            // Update profile
-            if ($request->filled('address') || $request->filled('emergency_contact')) {
-                $profileData = $request->only(['address', 'emergency_contact']);
+            // Update profile (removed address field)
+            if ($request->filled('emergency_contact')) {
+                $profileData = $request->only(['emergency_contact']);
 
                 if ($user->profile) {
                     $user->profile->update($profileData);
