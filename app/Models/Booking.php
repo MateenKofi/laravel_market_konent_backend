@@ -30,6 +30,12 @@ class Booking extends Model
         'price_override_reason',
         'price_override_by',
         'price_override_at',
+        'recurring_booking_id',
+        'occurrence_number',
+        'is_recurring_instance',
+        'is_modified',
+        'original_date',
+        'breaks_recurring_pattern',
     ];
 
     protected $casts = [
@@ -40,6 +46,10 @@ class Booking extends Model
         'final_price' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'price_override_at' => 'datetime',
+        'is_recurring_instance' => 'boolean',
+        'is_modified' => 'boolean',
+        'breaks_recurring_pattern' => 'boolean',
+        'original_date' => 'date',
     ];
 
     public function client(): BelongsTo
@@ -70,6 +80,11 @@ class Booking extends Model
     public function priceOverrideBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'price_override_by');
+    }
+
+    public function recurringBooking(): BelongsTo
+    {
+        return $this->belongsTo(RecurringBooking::class);
     }
 
     public function reviews(): HasMany
@@ -105,6 +120,100 @@ class Booking extends Model
     public function scopeCompleted($query)
     {
         return $query->where('status', self::STATUS_COMPLETED);
+    }
+
+    /**
+     * Scope for recurring booking instances
+     */
+    public function scopeRecurring($query)
+    {
+        return $query->where('is_recurring_instance', true);
+    }
+
+    /**
+     * Scope for non-recurring bookings (standalone)
+     */
+    public function scopeStandalone($query)
+    {
+        return $query->where('is_recurring_instance', false);
+    }
+
+    /**
+     * Scope for bookings that are part of a recurring series but have been modified
+     */
+    public function scopeModifiedRecurring($query)
+    {
+        return $query->where('is_recurring_instance', true)
+                    ->where('is_modified', true);
+    }
+
+    /**
+     * Check if this booking is part of a recurring series
+     */
+    public function isPartOfRecurringSeries(): bool
+    {
+        return $this->is_recurring_instance && $this->recurringBooking;
+    }
+
+    /**
+     * Get the series position (e.g., "3rd occurrence")
+     */
+    public function getSeriesPosition(): string
+    {
+        if (!$this->isPartOfRecurringSeries()) {
+            return 'Standalone booking';
+        }
+
+        $ordinal = $this->getOrdinalSuffix($this->occurrence_number);
+        return "{$ordinal} occurrence in series";
+    }
+
+    /**
+     * Mark this booking as modified from its recurring pattern
+     */
+    public function markAsModified(): void
+    {
+        $this->update([
+            'is_modified' => true,
+            'original_date' => $this->scheduled_date,
+        ]);
+    }
+
+    /**
+     * Check if this booking breaks the recurring pattern
+     */
+    public function breaksPattern(): bool
+    {
+        return $this->breaks_recurring_pattern;
+    }
+
+    /**
+     * Mark this booking as breaking the recurring pattern
+     */
+    public function markAsPatternBreaker(): void
+    {
+        $this->update(['breaks_recurring_pattern' => true]);
+    }
+
+    /**
+     * Get ordinal suffix for numbers (1st, 2nd, 3rd, etc.)
+     */
+    private function getOrdinalSuffix(int $number): string
+    {
+        if ($number % 100 >= 11 && $number % 100 <= 13) {
+            return $number . 'th';
+        }
+
+        switch ($number % 10) {
+            case 1:
+                return $number . 'st';
+            case 2:
+                return $number . 'nd';
+            case 3:
+                return $number . 'rd';
+            default:
+                return $number . 'th';
+        }
     }
 
     /**
