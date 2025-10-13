@@ -23,6 +23,7 @@ Route::prefix('v1')->group(function () {
         require __DIR__.'/api/provider.php';
         require __DIR__.'/api/staff.php';
         require __DIR__.'/api/client.php';
+        require __DIR__.'/api/bookings.php';
     });
 });
 

@@ -24,12 +24,22 @@ class Booking extends Model
         'start_time',
         'end_time',
         'payment_status',
+        'base_price',
+        'final_price',
+        'discount_amount',
+        'price_override_reason',
+        'price_override_by',
+        'price_override_at',
     ];
 
     protected $casts = [
         'scheduled_date' => 'date',
         'start_time' => 'datetime',
         'end_time' => 'datetime',
+        'base_price' => 'decimal:2',
+        'final_price' => 'decimal:2',
+        'discount_amount' => 'decimal:2',
+        'price_override_at' => 'datetime',
     ];
 
     public function client(): BelongsTo
@@ -55,6 +65,11 @@ class Booking extends Model
     public function payment(): BelongsTo
     {
         return $this->hasOne(Payment::class);
+    }
+
+    public function priceOverrideBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'price_override_by');
     }
 
     public function reviews(): HasMany
@@ -90,5 +105,79 @@ class Booking extends Model
     public function scopeCompleted($query)
     {
         return $query->where('status', self::STATUS_COMPLETED);
+    }
+
+    /**
+     * Get the effective price for this booking (final_price or base_price)
+     */
+    public function getEffectivePriceAttribute(): float
+    {
+        return $this->final_price ?? $this->base_price ?? $this->service->price ?? 0;
+    }
+
+    /**
+     * Check if this booking has a price override
+     */
+    public function hasPriceOverride(): bool
+    {
+        return !is_null($this->final_price) && $this->final_price !== $this->base_price;
+    }
+
+    /**
+     * Calculate and set base price from service
+     */
+    public function setBasePriceFromService(): void
+    {
+        if ($this->service) {
+            $this->base_price = $this->service->price;
+        }
+    }
+
+    /**
+     * Apply price override with reason and approver
+     */
+    public function applyPriceOverride(float $finalPrice, string $reason = null, User $approvedBy = null): void
+    {
+        $this->final_price = $finalPrice;
+        $this->discount_amount = $this->base_price - $finalPrice;
+        $this->price_override_reason = $reason;
+        $this->price_override_by = $approvedBy?->id ?? auth()->id();
+        $this->price_override_at = now();
+    }
+
+    /**
+     * Remove price override and revert to base price
+     */
+    public function removePriceOverride(): void
+    {
+        $this->final_price = null;
+        $this->discount_amount = 0;
+        $this->price_override_reason = null;
+        $this->price_override_by = null;
+        $this->price_override_at = null;
+    }
+
+    /**
+     * Get price difference from base price
+     */
+    public function getPriceDifferenceAttribute(): float
+    {
+        if (!$this->base_price) {
+            return 0;
+        }
+
+        return ($this->final_price ?? $this->base_price) - $this->base_price;
+    }
+
+    /**
+     * Get discount percentage if applicable
+     */
+    public function getDiscountPercentageAttribute(): float
+    {
+        if (!$this->base_price || $this->discount_amount <= 0) {
+            return 0;
+        }
+
+        return round(($this->discount_amount / $this->base_price) * 100, 2);
     }
 }

@@ -30,9 +30,25 @@ class BookingResource extends JsonResource
             'start_time' => $this->start_time,
             'end_time' => $this->end_time,
             'payment_status' => $this->payment_status,
+
+            // Pricing Information
+            'base_price' => $this->base_price,
+            'final_price' => $this->final_price,
+            'discount_amount' => $this->discount_amount,
+            'effective_price' => $this->effective_price,
+            'price_difference' => $this->price_difference,
+            'discount_percentage' => $this->discount_percentage,
+            'has_price_override' => $this->hasPriceOverride(),
+            'price_override_reason' => $this->price_override_reason,
+            'price_override_by' => $this->whenLoaded('priceOverrideBy') ? [
+                'id' => $this->priceOverrideBy->id,
+                'name' => $this->priceOverrideBy->name,
+            ] : null,
+            'price_override_at' => $this->price_override_at,
+
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
-            
+
             // Relationships
             'client' => new UserResource($this->whenLoaded('client')),
             'provider' => new ProviderResource($this->whenLoaded('provider')),
