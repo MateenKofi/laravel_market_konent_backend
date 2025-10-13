@@ -36,6 +36,12 @@ class Booking extends Model
         'is_modified',
         'original_date',
         'breaks_recurring_pattern',
+        'is_rescheduled',
+        'rescheduling_count',
+        'original_start_time',
+        'original_end_time',
+        'last_rescheduling_request_id',
+        'can_be_rescheduled',
     ];
 
     protected $casts = [
@@ -50,6 +56,10 @@ class Booking extends Model
         'is_modified' => 'boolean',
         'breaks_recurring_pattern' => 'boolean',
         'original_date' => 'date',
+        'is_rescheduled' => 'boolean',
+        'original_start_time' => 'datetime:H:i',
+        'original_end_time' => 'datetime:H:i',
+        'can_be_rescheduled' => 'boolean',
     ];
 
     public function client(): BelongsTo
@@ -87,6 +97,16 @@ class Booking extends Model
         return $this->belongsTo(RecurringBooking::class);
     }
 
+    public function reschedulingRequests(): HasMany
+    {
+        return $this->hasMany(ReschedulingRequest::class);
+    }
+
+    public function lastReschedulingRequest(): BelongsTo
+    {
+        return $this->belongsTo(ReschedulingRequest::class, 'last_rescheduling_request_id');
+    }
+
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class);
@@ -117,34 +137,161 @@ class Booking extends Model
         return $query->where('status', self::STATUS_PENDING);
     }
 
-    public function scopeCompleted($query)
+    /**
+     * Check if this booking can be rescheduled
+     */
+    public function canBeRescheduled(): bool
     {
-        return $query->where('status', self::STATUS_COMPLETED);
+        // Cannot reschedule completed or cancelled bookings
+        if (in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_CANCELLED])) {
+            return false;
+        }
+
+        // Check business rules
+        return $this->can_be_rescheduled;
     }
 
     /**
-     * Scope for recurring booking instances
+     * Check if this booking is currently pending rescheduling
      */
-    public function scopeRecurring($query)
+    public function hasPendingRescheduling(): bool
     {
-        return $query->where('is_recurring_instance', true);
+        return $this->reschedulingRequests()
+            ->where('status', ReschedulingRequest::STATUS_PENDING)
+            ->exists();
     }
 
     /**
-     * Scope for non-recurring bookings (standalone)
+     * Get active rescheduling requests for this booking
      */
-    public function scopeStandalone($query)
+    public function getActiveReschedulingRequests()
     {
-        return $query->where('is_recurring_instance', false);
+        return $this->reschedulingRequests()
+            ->whereIn('status', [ReschedulingRequest::STATUS_PENDING, ReschedulingRequest::STATUS_APPROVED])
+            ->with(['requestedBy', 'processedBy'])
+            ->orderBy('created_at', 'desc')
+            ->get();
     }
 
     /**
-     * Scope for bookings that are part of a recurring series but have been modified
+     * Check if this booking has been rescheduled before
      */
-    public function scopeModifiedRecurring($query)
+    public function hasBeenRescheduled(): bool
     {
-        return $query->where('is_recurring_instance', true)
-                    ->where('is_modified', true);
+        return $this->is_rescheduled && $this->rescheduling_count > 0;
+    }
+
+    /**
+     * Get rescheduling history for this booking
+     */
+    public function getReschedulingHistory()
+    {
+        return $this->reschedulingRequests()
+            ->with(['requestedBy', 'processedBy'])
+            ->orderBy('created_at', 'desc')
+            ->get();
+    }
+
+    /**
+     * Request rescheduling for this booking
+     */
+    public function requestRescheduling(User $requestedBy, Carbon $newDate, string $newStartTime, string $newEndTime, string $reason = null): ReschedulingRequest
+    {
+        return ReschedulingRequest::createRequest(
+            $this,
+            $requestedBy,
+            $newDate,
+            $newStartTime,
+            $newEndTime,
+            $reason
+        );
+    }
+
+    /**
+     * Get original booking details (before any rescheduling)
+     */
+    public function getOriginalDetails(): array
+    {
+        return [
+            'date' => $this->original_date ?? $this->scheduled_date,
+            'start_time' => $this->original_start_time ?? $this->start_time,
+            'end_time' => $this->original_end_time ?? $this->end_time,
+        ];
+    }
+
+    /**
+     * Get current booking details
+     */
+    public function getCurrentDetails(): array
+    {
+        return [
+            'date' => $this->scheduled_date,
+            'start_time' => $this->start_time,
+            'end_time' => $this->end_time,
+        ];
+    }
+
+    /**
+     * Check if booking time is in the past (cannot be rescheduled)
+     */
+    public function isInPast(): bool
+    {
+        $bookingDateTime = Carbon::createFromFormat('Y-m-d H:i:s', $this->scheduled_date . ' ' . $this->start_time);
+        return $bookingDateTime->isPast();
+    }
+
+    /**
+     * Check if rescheduling is allowed based on business rules
+     */
+    public function checkReschedulingEligibility(): array
+    {
+        $reasons = [];
+
+        if ($this->status === self::STATUS_COMPLETED) {
+            $reasons[] = 'Completed bookings cannot be rescheduled';
+        }
+
+        if ($this->status === self::STATUS_CANCELLED) {
+            $reasons[] = 'Cancelled bookings cannot be rescheduled';
+        }
+
+        if (!$this->can_be_rescheduled) {
+            $reasons[] = 'This booking type cannot be rescheduled';
+        }
+
+        if ($this->isInPast()) {
+            $reasons[] = 'Past bookings cannot be rescheduled';
+        }
+
+        if ($this->hasPendingRescheduling()) {
+            $reasons[] = 'There is already a pending rescheduling request';
+        }
+
+        // Check recurring booking rules
+        if ($this->isPartOfRecurringSeries() && $this->is_modified) {
+            $reasons[] = 'Modified recurring bookings have limited rescheduling options';
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * Scope for reschedulable bookings
+     */
+    public function scopeReschedulable($query)
+    {
+        return $query->where('can_be_rescheduled', true)
+                    ->whereNotIn('status', [self::STATUS_COMPLETED, self::STATUS_CANCELLED])
+                    ->whereRaw('CONCAT(scheduled_date, " ", start_time) > NOW()');
+    }
+
+    /**
+     * Scope for bookings with rescheduling history
+     */
+    public function scopeWithReschedulingHistory($query)
+    {
+        return $query->where('is_rescheduled', true)
+                    ->orWhereHas('reschedulingRequests');
     }
 
     /**

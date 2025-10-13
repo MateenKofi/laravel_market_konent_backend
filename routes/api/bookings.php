@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\v1\BookingController;
 use App\Http\Controllers\Api\v1\RecurringBookingController;
+use App\Http\Controllers\Api\v1\ReschedulingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -25,6 +26,19 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // Price Management (Authorized Users Only)
     Route::put('/bookings/{booking}/price', [BookingController::class, 'updatePrice']);
     Route::delete('/bookings/{booking}/price-override', [BookingController::class, 'removePriceOverride']);
+
+    // Rescheduling Management
+    Route::prefix('rescheduling')->group(function () {
+        Route::get('/', [ReschedulingController::class, 'index']);
+        Route::post('/', [ReschedulingController::class, 'store']);
+        Route::get('/{reschedulingRequest}', [ReschedulingController::class, 'show']);
+        Route::post('/{reschedulingRequest}/approve', [ReschedulingController::class, 'approve']);
+        Route::post('/{reschedulingRequest}/reject', [ReschedulingController::class, 'reject']);
+        Route::post('/{reschedulingRequest}/cancel', [ReschedulingController::class, 'cancel']);
+
+        // Booking-specific rescheduling requests
+        Route::get('/booking/{booking}', [ReschedulingController::class, 'getBookingRequests']);
+    });
 
     // Recurring Booking Management
     Route::prefix('recurring-bookings')->group(function () {
