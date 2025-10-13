@@ -2,25 +2,11 @@
 
 namespace App\Http\Controllers\Services;
 
-use App\Helpers\ApiResponse;
-use App\Http\Controllers\Controller;
-use App\Http\Requests\v1\Users\StoreServiceRequest;
-use App\Http\Requests\v1\Users\UpdateServiceRequest;
-use App\Http\Resources\v1\Users\ServiceResource;
-use App\Http\Resources\v1\Users\ServiceCategoryResource;
-use App\Models\Service;
-use App\Models\ServiceCategory;
-use App\Models\Provider;
-use App\Enums\DaysOfWeek;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
-use Throwable;
+use App\Traits\Auditable;
 
 class ServicesController extends Controller
 {
+    use Auditable;
     /**
      * Display a listing of services (public access).
      */
@@ -137,6 +123,9 @@ class ServicesController extends Controller
 
             $service->load(['category', 'provider', 'availability', 'images']);
 
+            // Log the creation
+            $this->logCreated($service, ['provider_id' => $provider->id]);
+
             return ApiResponse::success(new ServiceResource($service), 'Service created successfully', 201);
 
         } catch (ValidationException $e) {
@@ -212,6 +201,8 @@ class ServicesController extends Controller
                 }
             }
 
+            $oldValues = $service->toArray();
+
             $service->update($request->only([
                 'name',
                 'description',
@@ -270,6 +261,9 @@ class ServicesController extends Controller
 
             $service->load(['category', 'provider', 'availability', 'images']);
 
+            // Log the update
+            $this->logUpdated($service, $oldValues);
+
             return ApiResponse::success(new ServiceResource($service), 'Service updated successfully', 200);
 
         } catch (ValidationException $e) {
@@ -315,6 +309,9 @@ class ServicesController extends Controller
             $service->delete();
 
             DB::commit();
+
+            // Log the deletion
+            $this->logDeleted($service);
 
             return ApiResponse::success(null, 'Service deleted successfully', 200);
 

@@ -2,167 +2,144 @@
 
 namespace App\Http\Controllers\Api\v1;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\v1\Users\UpdateProviderProfileRequest;
-use App\Models\Provider;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
+use App\Traits\Auditable;
 
 class ProviderController extends Controller
 {
+    use Auditable;
     /**
      * Get the authenticated provider's profile
      */
     public function profile(Request $request)
     {
         $user = Auth::user();
-        
-        if ($user->role !== 'provider') {
-            return response()->json([
-                'message' => 'Access denied. Only providers can access this endpoint.'
-            ], 403);
+
+        if (!$user->hasAnyRole(['provider', 'admin', 'super_admin'])) {
+            return ApiResponse::forbidden('Access denied. Only providers can access this endpoint.');
         }
 
         $provider = Provider::where('user_id', $user->id)->first();
-        
+
         if (!$provider) {
-            return response()->json([
-                'message' => 'Provider profile not found.'
-            ], 404);
+            return ApiResponse::notFound('Provider profile not found.');
         }
 
-        return response()->json([
-            'data' => [
-                'user' => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'phone' => $user->phone,
-                    'image' => $user->image ? asset('storage/' . $user->image) : null,
-                ],
-                'provider' => [
-                    'id' => $provider->id,
-                    'business_name' => $provider->business_name,
-                    'business_type' => $provider->business_type,
-                    'registration_number' => $provider->registration_number,
-                    'address' => $provider->address,
-                    'website' => $provider->website,
-                    'description' => $provider->description,
-                    'tax_number' => $provider->tax_number,
-                    'logo' => $provider->logo ? asset('storage/' . $provider->logo) : null,
-                    'bank_details' => $provider->bank_details,
-                    'verification_status' => $provider->verification_status,
-                    'commission_rate' => $provider->commission_rate,
-                    'is_featured' => $provider->is_featured,
-                    'verified_at' => $provider->verified_at,
-                ]
-            ]
-        ]);
+        $provider->load(['user', 'services', 'staff']);
+
+        return ApiResponse::success(new ProviderResource($provider));
     }
 
     /**
-     * Update the authenticated provider's profile
+     * Update the authenticated provider's details (business info and KYC)
      */
-    public function updateProfile(UpdateProviderProfileRequest $request)
+    public function updateDetails(UpdateProviderDetailsRequest $request)
     {
         $user = Auth::user();
-        
-        if ($user->role !== 'provider') {
-            return response()->json([
-                'message' => 'Access denied. Only providers can access this endpoint.'
-            ], 403);
+
+        if (!$user->hasRole('provider')) {
+            return ApiResponse::forbidden('Access denied. Only providers can update their details.');
         }
 
         $provider = Provider::where('user_id', $user->id)->first();
-        
+
         if (!$provider) {
-            return response()->json([
-                'message' => 'Provider profile not found.'
-            ], 404);
+            return ApiResponse::notFound('Provider profile not found.');
         }
 
+        DB::beginTransaction();
         try {
-            $updateData = $request->only([
+            // Update business information
+            $providerData = $request->only([
                 'business_name',
-                'business_type', 
+                'business_type',
                 'registration_number',
-                'address',
+                'region',
+                'city',
                 'website',
                 'description',
-                'tax_number',
-                'bank_details'
+                'tax_number'
             ]);
 
-            // Handle logo upload if provided
+            // Handle logo upload
             if ($request->hasFile('logo')) {
                 // Delete old logo if exists
                 if ($provider->logo && Storage::disk('public')->exists($provider->logo)) {
                     Storage::disk('public')->delete($provider->logo);
                 }
-                
+
                 $logoPath = $request->file('logo')->store('providers/logos', 'public');
-                $updateData['logo'] = $logoPath;
+                $providerData['logo'] = $logoPath;
             }
 
-            $provider->update($updateData);
+            // Handle KYC document uploads
+            if ($request->hasFile('business_certificate')) {
+                // Delete old business certificate if exists
+                if ($provider->business_certificate && Storage::disk('public')->exists($provider->business_certificate)) {
+                    Storage::disk('public')->delete($provider->business_certificate);
+                }
 
-            return response()->json([
-                'message' => 'Provider profile updated successfully!',
-                'data' => [
-                    'provider' => [
-                        'id' => $provider->id,
-                        'business_name' => $provider->business_name,
-                        'business_type' => $provider->business_type,
-                        'registration_number' => $provider->registration_number,
-                        'address' => $provider->address,
-                        'website' => $provider->website,
-                        'description' => $provider->description,
-                        'tax_number' => $provider->tax_number,
-                        'logo' => $provider->logo ? asset('storage/' . $provider->logo) : null,
-                        'bank_details' => $provider->bank_details,
-                        'verification_status' => $provider->verification_status,
-                    ]
-                ]
-            ]);
+                $certPath = $request->file('business_certificate')->store('providers/kyc', 'public');
+                $providerData['business_certificate'] = $certPath;
+            }
+
+            if ($request->hasFile('id_card')) {
+                // Delete old ID card if exists
+                if ($provider->id_card && Storage::disk('public')->exists($provider->id_card)) {
+                    Storage::disk('public')->delete($provider->id_card);
+                }
+
+                $idCardPath = $request->file('id_card')->store('providers/kyc', 'public');
+                $providerData['id_card'] = $idCardPath;
+            }
+
+            $provider->update($providerData);
+
+            DB::commit();
+
+            $provider->load(['user']);
+
+            // Log the update
+            $this->logUpdated($provider, $provider->getOriginal());
+
+            return ApiResponse::success(
+                new ProviderResource($provider),
+                'Provider details updated successfully',
+                200
+            );
 
         } catch (\Exception $e) {
-            return response()->json([
-                'message' => 'Failed to update provider profile.',
-                'error' => $e->getMessage()
-            ], 500);
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to update provider details', [
+                'error' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
         }
     }
 
     /**
-     * Get provider verification status
+     * Get provider verification status and capabilities
      */
     public function status(Request $request)
     {
         $user = Auth::user();
-        
-        if ($user->role !== 'provider') {
-            return response()->json([
-                'message' => 'Access denied. Only providers can access this endpoint.'
-            ], 403);
+
+        if (!$user->hasRole('provider')) {
+            return ApiResponse::forbidden('Access denied. Only providers can access this endpoint.');
         }
 
         $provider = Provider::where('user_id', $user->id)->first();
-        
+
         if (!$provider) {
-            return response()->json([
-                'message' => 'Provider profile not found.'
-            ], 404);
+            return ApiResponse::notFound('Provider profile not found.');
         }
 
-        return response()->json([
-            'data' => [
-                'verification_status' => $provider->verification_status,
-                'verified_at' => $provider->verified_at,
-                'can_add_services' => $provider->isVerified(),
-                'can_receive_bookings' => $provider->isVerified(),
-                'can_create_staff' => $provider->isVerified(),
-            ]
+        return ApiResponse::success([
+            'verification_status' => $provider->verification_status,
+            'verified_at' => $provider->verified_at,
+            'can_add_services' => $provider->isVerified(),
+            'can_receive_bookings' => $provider->isVerified(),
+            'can_create_staff' => $provider->isVerified(),
+            'kyc_submitted' => !empty($provider->business_certificate) && !empty($provider->id_card),
+            'location_set' => !empty($provider->region) && !empty($provider->city),
         ]);
     }
 }

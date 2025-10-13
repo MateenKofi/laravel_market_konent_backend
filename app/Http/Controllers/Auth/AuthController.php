@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +38,9 @@ class AuthController extends Controller
             ]);
         }
 
+        // Update last login and create audit log
+        $user->updateLastLogin();
+
         // Create token
         $token = $user->createToken('api-token')->plainTextToken;
 
@@ -44,6 +48,7 @@ class AuthController extends Controller
             'user' => $user,
             'token' => $token,
             'token_type' => 'Bearer',
+            'last_login' => $user->last_login_at,
         ], 'Login successful');
     }
 
@@ -52,6 +57,12 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
+        // Create logout audit log before revoking token
+        $user = $request->user();
+        if ($user) {
+            $user->logLogout();
+        }
+
         $request->user()->currentAccessToken()->delete();
 
         return ApiResponse::success(null, 'Logout successful');

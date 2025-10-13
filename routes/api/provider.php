@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Provider\ProviderController;
+use App\Http\Controllers\Api\v1\ProviderController;
 use App\Http\Controllers\Provider\ProfileController;
 use App\Http\Controllers\Provider\BankAccountController;
 use App\Http\Controllers\Provider\DashboardController;
@@ -16,9 +16,15 @@ use App\Http\Controllers\Staff\StaffController;
 |
 */
 
-Route::prefix('provider')->middleware(['role:provider|admin|super_admin'])->group(function () {
+Route::prefix('provider')->middleware(['auth:sanctum'])->group(function () {
 
-    // Provider Profile Management - Now handled by ProfileController
+    // API v1 Provider Details Management
+    Route::get('/details', [ProviderController::class, 'profile']);
+    Route::put('/details', [ProviderController::class, 'updateDetails']);
+    Route::patch('/details', [ProviderController::class, 'updateDetails']);
+    Route::get('/status', [ProviderController::class, 'status']);
+
+    // Provider Profile Management - Legacy routes (now handled by ProfileController)
     Route::get('/', [ProfileController::class, 'showProfile']);
     Route::get('/{provider}', [ProviderController::class, 'show']);
     Route::put('/', [ProfileController::class, 'updateProfile']);

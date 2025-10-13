@@ -23,11 +23,13 @@ class User extends Authenticatable
         'phone',
         'role',
         'status',
+        'last_login_at',
     ];
 
-    protected $hidden = [
-        'password',
-        'remember_token',
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'last_login_at' => 'datetime',
+        'password' => 'hashed',
     ];
 
     /**
@@ -71,19 +73,11 @@ class User extends Authenticatable
     }
 
     /**
-     * User's staff profile (if applicable)
+     * User's audit logs
      */
-    public function staff()
+    public function auditLogs()
     {
-        return $this->hasOne(Staff::class);
-    }
-
-    /**
-     * User's client profile (if applicable)
-     */
-    public function client()
-    {
-        return $this->hasOne(Client::class);
+        return $this->hasMany(AuditLog::class);
     }
 
     /**
@@ -127,11 +121,20 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if user is staff
+     * Update last login timestamp and create audit log
      */
-    public function isStaff()
+    public function updateLastLogin(): void
     {
-        return $this->role === 'staff';
+        $this->update(['last_login_at' => now()]);
+        AuditLog::logLogin($this);
+    }
+
+    /**
+     * Create logout audit log
+     */
+    public function logLogout(): void
+    {
+        AuditLog::logLogout($this);
     }
 
 }
