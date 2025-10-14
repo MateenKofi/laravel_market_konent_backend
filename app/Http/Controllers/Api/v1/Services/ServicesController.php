@@ -390,4 +390,32 @@ class ServicesController extends Controller
 
         return ApiResponse::success(new ServiceResource($service));
     }
+
+    /**
+     * Get available time slots for a service on a specific date.
+     */
+    public function getAvailableTimeSlots(Request $request, Service $service): JsonResponse
+    {
+        $request->validate([
+            'date' => 'required|date|after:today',
+            'slot_duration' => 'nullable|integer|min:15|max:480', // 15 minutes to 8 hours
+        ]);
+
+        $date = $request->date;
+        $slotDuration = $request->slot_duration ?? $service->getSlotDuration();
+
+        // Get available time slots
+        $slots = $service->getAvailableTimeSlots($date, $slotDuration);
+
+        return ApiResponse::success([
+            'service_id' => $service->id,
+            'service_name' => $service->name,
+            'date' => $date,
+            'slot_duration_minutes' => $slotDuration,
+            'buffer_times' => $service->getBufferTimes(),
+            'available_slots' => $slots,
+            'total_slots' => count($slots),
+            'available_count' => count(array_filter($slots, fn($slot) => $slot['available'])),
+        ], 'Available time slots retrieved successfully');
+    }
 }

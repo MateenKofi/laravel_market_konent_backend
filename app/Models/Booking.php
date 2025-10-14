@@ -42,6 +42,9 @@ class Booking extends Model
         'original_end_time',
         'last_rescheduling_request_id',
         'can_be_rescheduled',
+        'cancelled_at',
+        'cancelled_by',
+        'cancellation_reason',
     ];
 
     protected $casts = [
@@ -52,6 +55,7 @@ class Booking extends Model
         'final_price' => 'decimal:2',
         'discount_amount' => 'decimal:2',
         'price_override_at' => 'datetime',
+        'cancelled_at' => 'datetime',
         'is_recurring_instance' => 'boolean',
         'is_modified' => 'boolean',
         'breaks_recurring_pattern' => 'boolean',
@@ -105,6 +109,11 @@ class Booking extends Model
     public function lastReschedulingRequest(): BelongsTo
     {
         return $this->belongsTo(ReschedulingRequest::class, 'last_rescheduling_request_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function reviews(): HasMany
@@ -411,6 +420,43 @@ class Booking extends Model
         $this->price_override_reason = null;
         $this->price_override_by = null;
         $this->price_override_at = null;
+    }
+
+    /**
+     * Cancel this booking
+     */
+    public function cancel(User $cancelledBy, string $reason = null): void
+    {
+        $this->update([
+            'status' => self::STATUS_CANCELLED,
+            'cancelled_at' => now(),
+            'cancelled_by' => $cancelledBy->id,
+            'cancellation_reason' => $reason,
+        ]);
+    }
+
+    /**
+     * Get cancellation details
+     */
+    public function getCancellationDetails(): array
+    {
+        if (!$this->isCancelled()) {
+            return [];
+        }
+
+        return [
+            'cancelled_at' => $this->cancelled_at,
+            'cancelled_by' => $this->cancelledBy,
+            'cancellation_reason' => $this->cancellation_reason,
+        ];
+    }
+
+    /**
+     * Check if booking was cancelled by a specific user
+     */
+    public function wasCancelledBy(User $user): bool
+    {
+        return $this->cancelled_by === $user->id;
     }
 
     /**

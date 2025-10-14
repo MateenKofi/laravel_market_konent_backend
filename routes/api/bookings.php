@@ -22,6 +22,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/bookings/{booking}', [BookingController::class, 'show']);
     Route::put('/bookings/{booking}', [BookingController::class, 'update']);
     Route::patch('/bookings/{booking}', [BookingController::class, 'update']);
+    Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel']);
 
     // Price Management (Authorized Users Only)
     Route::put('/bookings/{booking}/price', [BookingController::class, 'updatePrice']);

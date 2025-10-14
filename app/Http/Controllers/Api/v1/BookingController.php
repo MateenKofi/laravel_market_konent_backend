@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\v1;
 
-use App\Helpers\ApiResponse;
+use App\Http\Requests\v1\Users\CancelBookingRequest;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\v1\Users\CreateBookingRequest;
 use App\Http\Requests\v1\Users\UpdateBookingRequest;
@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Carbon\Carbon;
 
 class BookingController extends Controller
 {
@@ -95,6 +96,14 @@ class BookingController extends Controller
             // Check if service is active
             if (!$service->isActive()) {
                 return ApiResponse::error('Service is not available for booking', null, 422);
+            }
+
+            // Check service availability for requested time
+            $requestedDateTime = $request->scheduled_date . ' ' . $request->start_time;
+            $durationMinutes = $this->calculateDurationMinutes($request->start_time, $request->end_time);
+
+            if (!$service->isAvailableAt($requestedDateTime, $durationMinutes)) {
+                return ApiResponse::error('Service not available at the requested time. Please check the service schedule and try a different time.', null, 422);
             }
 
             // Create the booking
@@ -297,6 +306,115 @@ class BookingController extends Controller
             return ApiResponse::serverError('Failed to remove price override');
         }
     }
+    public function cancel(CancelBookingRequest $request, Booking $booking): JsonResponse
+    {
+        $user = auth()->user();
+
+        // Check if user can cancel this booking
+        if (!$this->canCancelBooking($user, $booking)) {
+            return ApiResponse::forbidden('You cannot cancel this booking');
+        }
+
+        // Check if booking can be cancelled
+        if (!$this->canBeCancelled($booking)) {
+            return ApiResponse::error('This booking cannot be cancelled', null, 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            // Cancel the booking
+            $booking->cancel($user, $request->cancellation_reason);
+
+            // Handle notifications if requested
+            if ($request->boolean('notify_parties', true)) {
+                // Here you would implement notification logic
+                // $this->notifyCancellation($booking, $user);
+            }
+
+            DB::commit();
+
+            $booking->load(['service', 'client', 'provider', 'cancelledBy']);
+
+            return ApiResponse::success(
+                new BookingResource($booking),
+                'Booking cancelled successfully',
+                200
+            );
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return ApiResponse::serverError('Failed to cancel booking', [
+                'error' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
+            ]);
+        }
+    }
+    private function canCancelBooking(User $user, Booking $booking): bool
+    {
+        // Only pending or confirmed bookings can be cancelled
+        if (!in_array($booking->status, [Booking::STATUS_PENDING, Booking::STATUS_CONFIRMED])) {
+            return false;
+        }
+
+        // Users can cancel their own bookings
+        if ($user->hasRole('client') && $booking->client_id === $user->id) {
+            return true;
+        }
+
+        // Providers can cancel bookings for their services
+        if ($user->hasRole('provider') && $booking->provider_id === $user->provider->id) {
+            return true;
+        }
+
+        // Staff can cancel bookings they're assigned to (with restrictions)
+        if ($user->hasRole('staff') && $booking->staff()->where('user_id', $user->id)->exists()) {
+            // Staff can only cancel within certain time limits or with approval
+            return true;
+        }
+
+        // Admins and super admins can cancel any booking
+        if ($user->hasAnyRole(['admin', 'super_admin'])) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if booking can be cancelled based on business rules.
+     */
+    private function canBeCancelled(Booking $booking): bool
+    {
+        // Cannot cancel completed bookings
+        if ($booking->status === Booking::STATUS_COMPLETED) {
+            return false;
+        }
+
+        // Cannot cancel already cancelled bookings
+        if ($booking->status === Booking::STATUS_CANCELLED) {
+            return false;
+        }
+
+        // Check if booking is in the past
+        if ($booking->isInPast()) {
+            return false;
+        }
+
+        // Check cancellation window (e.g., cannot cancel within 2 hours of booking)
+        $cancellationDeadline = now()->addHours(2); // Configurable
+        $bookingDateTime = Carbon::createFromFormat('Y-m-d H:i:s',
+            $booking->scheduled_date . ' ' . $booking->start_time);
+
+        if ($bookingDateTime->lessThan($cancellationDeadline)) {
+            return false;
+        }
+
+        // Check if booking has pending rescheduling requests
+        if ($booking->hasPendingRescheduling()) {
+            return false;
+        }
+
+        return true;
+    }
 
     /**
      * Check if user can access booking.
@@ -336,10 +454,13 @@ class BookingController extends Controller
     }
 
     /**
-     * Check if user can modify pricing.
+     * Calculate duration in minutes between start and end time
      */
-    private function canModifyPrice(User $user, Booking $booking): bool
+    private function calculateDurationMinutes(string $startTime, string $endTime): int
     {
-        return $user->hasAnyRole(['provider', 'admin', 'super_admin']);
+        $start = new \DateTime("1970-01-01 {$startTime}:00");
+        $end = new \DateTime("1970-01-01 {$endTime}:00");
+
+        return ($end->getTimestamp() - $start->getTimestamp()) / 60;
     }
 }

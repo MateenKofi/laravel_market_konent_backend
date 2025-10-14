@@ -15,6 +15,7 @@ use App\Http\Controllers\Services\ServicesController;
 // Public service browsing (NO AUTHENTICATION REQUIRED)
 Route::get('/services', [ServicesController::class, 'publicIndex']);
 Route::get('/services/{service}', [ServicesController::class, 'publicShow']);
+Route::get('/services/{service}/available-slots', [ServicesController::class, 'getAvailableTimeSlots']);
 Route::get('/service-categories', [ServicesController::class, 'getCategories']);
 
 // Provider-only service management

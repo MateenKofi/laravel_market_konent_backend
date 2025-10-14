@@ -25,7 +25,12 @@ class ServiceResource extends JsonResource
             'rating' => $this->rating,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
-            
+
+            // Scheduling Configuration
+            'slot_duration_minutes' => $this->slot_duration_minutes ?? 60,
+            'buffer_before_minutes' => $this->buffer_before_minutes ?? 15,
+            'buffer_after_minutes' => $this->buffer_after_minutes ?? 15,
+
             // Relationships
             'provider' => new ProviderResource($this->whenLoaded('provider')),
             'category' => new ServiceCategoryResource($this->whenLoaded('category')),

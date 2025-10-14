@@ -49,6 +49,21 @@ class BookingResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
 
+            // Cancellation Information
+            'cancellation_details' => $this->when($this->isCancelled(), function () {
+                return [
+                    'cancelled_at' => $this->cancelled_at?->toISOString(),
+                    'cancelled_by' => $this->whenLoaded('cancelledBy', function () {
+                        return [
+                            'id' => $this->cancelledBy->id,
+                            'name' => $this->cancelledBy->name,
+                            'role' => $this->cancelledBy->getRoleNames()->first(),
+                        ];
+                    }),
+                    'cancellation_reason' => $this->cancellation_reason,
+                ];
+            }),
+
             // Relationships
             'client' => new UserResource($this->whenLoaded('client')),
             'provider' => new ProviderResource($this->whenLoaded('provider')),
