@@ -23,7 +23,7 @@ class UserManagementController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = User::with(['profile', 'provider', 'staff']);
+        $query = User::with(['profile', 'provider', 'staff', 'roles.permissions']);
 
         // Apply filters
         if ($request->filled('role')) {
@@ -93,7 +93,7 @@ class UserManagementController extends Controller
 
             DB::commit();
 
-            $user->load(['profile', 'provider', 'staff']);
+            $user->load(['profile', 'provider', 'staff', 'roles.permissions']);
 
             return ApiResponse::success(new UserResource($user), 'User created successfully', 201);
 
@@ -113,7 +113,7 @@ class UserManagementController extends Controller
      */
     public function show(User $user): JsonResponse
     {
-        $user->load(['profile', 'provider', 'staff']);
+        $user->load(['profile', 'provider', 'staff', 'roles.permissions']);
 
         return ApiResponse::success(new UserResource($user));
     }
@@ -152,7 +152,7 @@ class UserManagementController extends Controller
 
             DB::commit();
 
-            $user->load(['profile', 'provider', 'staff']);
+            $user->load(['profile', 'provider', 'staff', 'roles.permissions']);
 
             return ApiResponse::success(new UserResource($user), 'User updated successfully', 200);
 
@@ -194,7 +194,7 @@ class UserManagementController extends Controller
      */
     public function all(Request $request): JsonResponse
     {
-        $query = User::withTrashed()->with(['profile', 'provider', 'staff']);
+        $query = User::withTrashed()->with(['profile', 'provider', 'staff', 'roles.permissions']);
 
         // Apply filters
         if ($request->filled('role')) {
