@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers\Api\v1;
 
-use App\Http\Requests\v1\Users\CancelBookingRequest;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\v1\Users\CancelBookingRequest;
 use App\Http\Requests\v1\Users\CreateBookingRequest;
 use App\Http\Requests\v1\Users\UpdateBookingRequest;
 use App\Http\Resources\v1\Users\BookingResource;
 use App\Models\Booking;
 use App\Models\Service;
 use App\Models\User;
+use App\Models\RecurringBooking;
+use App\Services\RecurringBookingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,13 @@ use Carbon\Carbon;
 
 class BookingController extends Controller
 {
+    protected $recurringBookingService;
+
+    public function __construct(RecurringBookingService $recurringBookingService)
+    {
+        $this->recurringBookingService = $recurringBookingService;
+    }
+
     /**
      * Display a listing of bookings with optional filters.
      */
@@ -106,52 +115,13 @@ class BookingController extends Controller
                 return ApiResponse::error('Service not available at the requested time. Please check the service schedule and try a different time.', null, 422);
             }
 
-            // Create the booking
-            $booking = new Booking($request->only([
-                'client_id',
-                'provider_id',
-                'service_id',
-                'status',
-                'scheduled_date',
-                'start_time',
-                'end_time',
-                'payment_status'
-            ]));
-
-            // Set client_id if not provided (current user is client)
-            if (!$booking->client_id) {
-                $booking->client_id = $user->id;
+            // Handle recurring bookings
+            if ($request->boolean('is_recurring')) {
+                return $this->createRecurringBooking($request, $service, $user);
             }
 
-            // Set base price from service
-            $booking->setBasePriceFromService();
-
-            // Handle price override if provided
-            if ($request->filled('final_price') || $request->filled('discount_amount')) {
-                $finalPrice = $request->final_price ?? ($booking->base_price - ($request->discount_amount ?? 0));
-
-                if ($user->hasRole('client')) {
-                    // Clients can request price changes but need approval
-                    $booking->final_price = $finalPrice;
-                    $booking->discount_amount = $request->discount_amount ?? 0;
-                    $booking->price_override_reason = $request->price_override_reason ?? 'Client requested price adjustment';
-                } else {
-                    // Admins can directly apply price overrides
-                    $booking->applyPriceOverride($finalPrice, $request->price_override_reason, $user);
-                }
-            }
-
-            $booking->save();
-
-            DB::commit();
-
-            $booking->load(['service', 'client', 'provider', 'payment']);
-
-            return ApiResponse::success(
-                new BookingResource($booking),
-                'Booking created successfully',
-                201
-            );
+            // Create single booking (existing logic)
+            return $this->createSingleBooking($request, $service, $user);
 
         } catch (ValidationException $e) {
             DB::rollBack();
@@ -162,6 +132,101 @@ class BookingController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : 'Something went wrong'
             ]);
         }
+    }
+
+    /**
+     * Create a single booking (existing logic extracted).
+     */
+    private function createSingleBooking(CreateBookingRequest $request, Service $service, User $user): JsonResponse
+    {
+        $booking = new Booking($request->only([
+            'client_id',
+            'provider_id',
+            'service_id',
+            'status',
+            'scheduled_date',
+            'start_time',
+            'end_time',
+            'payment_status'
+        ]));
+
+        // Set client_id if not provided (current user is client)
+        if (!$booking->client_id) {
+            $booking->client_id = $user->id;
+        }
+
+        // Set base price from service
+        $booking->setBasePriceFromService();
+
+        // Handle price override if provided
+        if ($request->filled('final_price') || $request->filled('discount_amount')) {
+            $finalPrice = $request->final_price ?? ($booking->base_price - ($request->discount_amount ?? 0));
+
+            if ($user->hasRole('client')) {
+                // Clients can request price changes but need approval
+                $booking->final_price = $finalPrice;
+                $booking->discount_amount = $request->discount_amount ?? 0;
+                $booking->price_override_reason = $request->price_override_reason ?? 'Client requested price adjustment';
+            } else {
+                // Admins can directly apply price overrides
+                $booking->applyPriceOverride($finalPrice, $request->price_override_reason, $user);
+            }
+        }
+
+        $booking->save();
+
+        $booking->load(['service', 'client', 'provider', 'payment']);
+
+        return ApiResponse::success(
+            new BookingResource($booking),
+            'Booking created successfully',
+            201
+        );
+    }
+
+    /**
+     * Create a recurring booking and generate individual bookings.
+     */
+    private function createRecurringBooking(CreateBookingRequest $request, Service $service, User $user): JsonResponse
+    {
+        $recurringBooking = RecurringBooking::create([
+            'client_id' => $request->client_id ?? $user->id,
+            'service_id' => $request->service_id,
+            'provider_id' => $request->provider_id,
+            'frequency' => $request->frequency,
+            'interval' => $request->interval ?? 1,
+            'days_of_week' => $request->days_of_week,
+            'day_of_month' => $request->day_of_month,
+            'start_time' => $request->start_time,
+            'end_time' => $request->end_time,
+            'duration_minutes' => $this->calculateDurationMinutes($request->start_time, $request->end_time),
+            'start_date' => $request->scheduled_date,
+            'end_date' => $request->end_date,
+            'max_occurrences' => $request->max_occurrences,
+            'title' => $request->recurring_title,
+            'notes' => $request->recurring_notes,
+            'is_active' => true,
+            'base_price' => $service->price,
+            'final_price' => $request->final_price ?? $service->price,
+            'discount_amount' => $request->discount_amount ?? 0,
+        ]);
+
+        // Generate individual bookings
+        $bookings = $this->recurringBookingService->generateBookings($recurringBooking);
+
+        return ApiResponse::success([
+            'recurring_booking' => [
+                'id' => $recurringBooking->id,
+                'frequency' => $recurringBooking->frequency,
+                'interval' => $recurringBooking->interval,
+                'start_date' => $recurringBooking->start_date,
+                'end_date' => $recurringBooking->end_date,
+                'is_active' => $recurringBooking->is_active,
+                'title' => $recurringBooking->title,
+            ],
+            'generated_bookings' => BookingResource::collection($bookings),
+            'total_generated' => count($bookings),
+        ], 'Recurring booking created successfully', 201);
     }
 
     /**
